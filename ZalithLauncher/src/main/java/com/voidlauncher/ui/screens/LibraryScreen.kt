@@ -527,6 +527,10 @@ private fun LoadersSection(state: UiState, vm: VoidViewModel) {
                 modifier = Modifier.fillMaxWidth().height(3.dp),
                 color = VoidDesign.Ink, trackColor = VoidDesign.Line,
             )
+            if (progress.message.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(progress.message, style = VoidDesign.Caption, maxLines = 2)
+            }
         }
         state.loaderLoading -> Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = VoidDesign.Ink)

@@ -72,10 +72,4 @@ class VoidRendererSelectorTest {
         assertEquals("-Xmx2G -XX:+UseG1GC -XX:MaxGCPauseMillis=40", merged)
     }
 
-    @Test
-    fun presetIdsResolveWithFallback() {
-        assertEquals(VoidPerformancePreset.PERFORMANCE, VoidPerformancePreset.fromId("performance"))
-        assertEquals(VoidPerformancePreset.BALANCED, VoidPerformancePreset.fromId("nonsense"))
-        assertEquals(VoidPerformancePreset.BATTERY, VoidPerformancePreset.fromId("battery"))
-    }
 }

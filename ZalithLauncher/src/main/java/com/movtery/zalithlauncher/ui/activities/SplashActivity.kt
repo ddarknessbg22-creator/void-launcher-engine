@@ -141,30 +141,58 @@ class SplashActivity : BaseAppCompatActivity() {
                 // Returning user: no screen at all, go straight to VOID.
                 checkTasksToMain()
             } else {
-                // New device: show VOID's one-time setup with real component progress.
+                // New device: show VOID's one-time setup with live component progress.
+                val itemStates = androidx.compose.runtime.mutableStateMapOf<String, InstallableItem.State>()
+                val itemMessages = androidx.compose.runtime.mutableStateMapOf<String, String>()
+                val itemProgress = androidx.compose.runtime.mutableStateMapOf<String, Pair<Int, Int>>()
+                val mobileGluesEnabled = androidx.compose.runtime.mutableStateOf(false)
+                unpackItems.forEach { item ->
+                    itemStates[item.name] = item.state.value
+                    itemProgress[item.name] = item.task.progress.value.let { it.done to it.total }
+                    launch(Dispatchers.Main) {
+                        item.state.collect { state -> itemStates[item.name] = state }
+                    }
+                    launch(Dispatchers.Main) {
+                        item.task.progress.collect { p -> itemProgress[item.name] = p.done to p.total }
+                    }
+                    launch(Dispatchers.Main) {
+                        item.task.taskMessage.collect { msg ->
+                            if (msg.isNullOrBlank()) itemMessages.remove(item.name)
+                            else itemMessages[item.name] = msg
+                        }
+                    }
+                }
+                mobileGluesEnabled.value = runCatching {
+                    val current = com.voidlauncher.engine.VoidRenderers.current()
+                    com.voidlauncher.engine.VoidRenderers.options(this@SplashActivity)
+                        .firstOrNull { it.isMobileGlues && it.uniqueId == current } != null
+                }.getOrDefault(false)
                 setContent {
                     com.voidlauncher.ui.theme.VoidTheme {
                         com.voidlauncher.ui.screens.VoidBootstrapScreen(
                             items = unpackItems.toList(),
-                            states = unpackItems.associate { it.name to it.state.value },
-                            busy = unpackItems.any { it.state.value == InstallableItem.State.RUNNING },
+                            states = itemStates,
+                            messages = itemMessages,
+                            progress = itemProgress,
+                            busy = itemStates.values.any { it == InstallableItem.State.RUNNING },
+                            mobileGluesEnabled = mobileGluesEnabled.value,
                             onInstall = { startAllTask() },
                             onUseMobileGlues = {
-                                val target = com.voidlauncher.engine.VoidRenderers.options(this@SplashActivity).firstOrNull { it.isMobileGlues && it.available }
+                                val target = com.voidlauncher.engine.VoidRenderers.options(this@SplashActivity)
+                                    .firstOrNull { it.isMobileGlues && it.available }
                                 if (target != null) {
-                                    com.voidlauncher.engine.VoidRenderers.select(target.uniqueId)
-                                    Toast.makeText(this@SplashActivity, "MobileGlues enabled", Toast.LENGTH_SHORT).show()
+                                    val ok = com.voidlauncher.engine.VoidRenderers.select(target.uniqueId)
+                                    mobileGluesEnabled.value = ok
+                                    Toast.makeText(
+                                        this@SplashActivity,
+                                        if (ok) "MobileGlues enabled" else "Could not enable MobileGlues",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
                                 } else {
-                                    Toast.makeText(this@SplashActivity, "MobileGlues is not available for this device", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(this@SplashActivity, "MobileGlues is bundled but not available for this device", Toast.LENGTH_SHORT).show()
                                 }
                             },
                         )
-                    }
-                }
-                // Keep the observable state fresh while installing.
-                unpackItems.forEach { item ->
-                    launch(Dispatchers.Main) {
-                        item.state.collect { }
                     }
                 }
             }

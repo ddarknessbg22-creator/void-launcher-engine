@@ -81,9 +81,15 @@ abstract class UnpackSingleTask(
         }
     }
 
+    private var totalFiles: Int = 0
+    private var copiedFiles: Int = 0
+
     override suspend fun run() {
         updateMessage(null)
         val files = loadComponentFiles()
+        totalFiles = files.size
+        copiedFiles = 0
+        updateProgress(0, totalFiles)
         val target = File(rootDir, fileDirName)
         val parent = target.parentFile ?: throw IOException("Target has no parent: $target")
         parent.ensureDirectory()
@@ -188,5 +194,9 @@ abstract class UnpackSingleTask(
         }
     }
 
-    open suspend fun moreProgress(file: File) {}
+    open suspend fun moreProgress(file: File) {
+        copiedFiles++
+        updateProgress(copiedFiles.coerceAtMost(totalFiles), totalFiles)
+        updateMessage(file.name)
+    }
 }

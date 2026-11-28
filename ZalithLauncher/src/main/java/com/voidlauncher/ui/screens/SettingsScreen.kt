@@ -243,37 +243,7 @@ private fun AccountSettings(
 
 @Composable
 private fun LauncherSettings(state: UiState, vm: VoidViewModel, context: android.content.Context) {
-    val preset = com.voidlauncher.engine.VoidPerformancePreset.fromId(state.settings.performancePreset)
-
-    VoidSectionTitle("Performance")
-    VoidPanel(Modifier.padding(bottom = 14.dp)) {
-        VoidChoiceRow(
-            label = "In-game profile",
-            value = preset.label,
-            detail = preset.detail,
-            options = com.voidlauncher.engine.VoidPerformancePreset.entries.map { it.label },
-            onSelect = { label ->
-                val picked = com.voidlauncher.engine.VoidPerformancePreset.entries
-                    .firstOrNull { it.label == label } ?: preset
-                vm.setPerformancePreset(picked.id)
-            },
-        )
-        VoidDivider()
-        VoidRow("Render distance", "${preset.renderDistance} chunks")
-        VoidRow("Simulation distance", "${preset.simulationDistance} chunks")
-        VoidRow("Frame cap", "${preset.maxFps} FPS")
-        VoidRow("Graphics", preset.graphicsMode.replaceFirstChar { it.uppercase() })
-        VoidRow("Particles", preset.particles.replaceFirstChar { it.uppercase() })
-        VoidRow("Clouds", if (preset.clouds) "On" else "Off")
-        VoidRow("Render resolution", "${preset.resolutionPercent}%")
-        VoidDivider()
-        Text(
-            "Applied to the game's own options.txt on the next launch. Lower render distance is the single biggest win on a phone GPU.",
-            style = VoidDesign.Caption,
-        )
-    }
-
-    VoidSectionTitle("Automation")
+    VoidSectionTitle("Launcher")
     VoidPanel {
         VoidToggleRow(
             label = "Auto-install game",
@@ -287,7 +257,7 @@ private fun LauncherSettings(state: UiState, vm: VoidViewModel, context: android
         VoidRow("Memory", "${state.settings.memoryMb} MB")
         VoidDivider()
         Text(
-            "The performance profile adds its own GC flags on top of your JVM arguments.",
+            "In-game graphics are controlled from Minecraft's video settings. VOID does not override them.",
             style = VoidDesign.Caption,
         )
     }
@@ -353,16 +323,8 @@ private fun SystemSettings(state: UiState, vm: VoidViewModel, context: android.c
 
     VoidSectionTitle("Renderer")
     VoidPanel {
-        val mobileGlues = renderers.firstOrNull { it.isMobileGlues }
-        if (mobileGlues != null && mobileGlues.available) {
-            VoidRow(
-                label = "MobileGlues",
-                value = if (mobileGlues.uniqueId == current) "ACTIVE" else "Use",
-                onClick = { vm.setRenderer(mobileGlues.uniqueId) },
-            )
-            VoidDivider()
-        }
         renderers.forEach { renderer ->
+            if (renderer.isMobileGlues && !renderer.available) return@forEach
             VoidRow(
                 label = renderer.name
                     .replace("Renderer", "")
@@ -410,7 +372,10 @@ private fun AboutSettings(vm: VoidViewModel) {
             style = VoidDesign.Caption,
         )
         Spacer(Modifier.height(12.dp))
-        Text("Version 1.0.0 · GPL-3.0 engine", style = VoidDesign.Caption)
+        Text(
+            "Version ${com.movtery.zalithlauncher.BuildConfig.VERSION_NAME} · GPL-3.0 engine",
+            style = VoidDesign.Caption,
+        )
     }
 
     VoidSectionTitle("Credits")

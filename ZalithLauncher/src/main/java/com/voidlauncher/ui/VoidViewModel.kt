@@ -346,17 +346,6 @@ class VoidViewModel(
         settingsRepo.updateAdvanced(transform)
     }
 
-    /**
-     * Selects an in-game performance profile. The profile is written to the game's options.txt on
-     * the next launch, so it is persisted here and reported immediately.
-     */
-    fun setPerformancePreset(id: String) {
-        val preset = com.voidlauncher.engine.VoidPerformancePreset.fromId(id)
-        settingsRepo.updateSettings { it.copy(performancePreset = preset.id) }
-        _ui.update { it.copy(lastLaunchMessage = "${preset.label} profile · ${preset.renderDistance} chunks · ${preset.maxFps} FPS cap") }
-        notify("${preset.label} performance profile selected")
-    }
-
     /** Sets a renderer that actually exists in the engine registry and whose native library is present. */
     fun setRenderer(uniqueId: String) {
         val ok = com.voidlauncher.engine.VoidRenderers.select(uniqueId)

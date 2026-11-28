@@ -2,13 +2,17 @@ package com.voidlauncher.engine
 
 import com.movtery.zalithlauncher.ui.toAndroidString
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 import android.content.Context
 import com.movtery.zalithlauncher.game.addons.modloader.fabriclike.fabric.FabricVersion
 import com.movtery.zalithlauncher.game.addons.modloader.fabriclike.fabric.FabricVersions
 import com.movtery.zalithlauncher.game.addons.modloader.fabriclike.quilt.QuiltVersion
 import com.movtery.zalithlauncher.game.addons.modloader.fabriclike.quilt.QuiltVersions
+import com.movtery.zalithlauncher.game.addons.modloader.forgelike.forge.ForgeVersion
 import com.movtery.zalithlauncher.game.addons.modloader.forgelike.forge.ForgeVersions
 import com.movtery.zalithlauncher.game.addons.modloader.forgelike.neoforge.NeoForgeVersion
 import com.movtery.zalithlauncher.game.addons.modloader.forgelike.neoforge.NeoForgeVersions
@@ -39,6 +43,9 @@ object VoidLoaderInstaller {
 
     val LOADERS = listOf("Vanilla", "Fabric", "Quilt", "Forge", "NeoForge")
 
+    /** Avoids a second forge metadata request when building the download plan. */
+    private val forgeCache = ConcurrentHashMap<String, ForgeVersion>()
+
     suspend fun list(loader: String, minecraftVersion: String?): List<VoidLoaderOption> {
         val mc = minecraftVersion ?: return emptyList()
         return runCatching {
@@ -49,6 +56,7 @@ object VoidLoaderInstaller {
                     .map { VoidLoaderOption("Quilt", it.version, !it.version.contains("beta")) }
                 "Forge" -> ForgeVersions.fetchForgeList(mc).orEmpty()
                     .filter { it.category == "installer" }
+                    .also { list -> list.forEach { forgeCache["$mc|${it.versionName}"] = it } }
                     .map { VoidLoaderOption("Forge", it.versionName, it.isRecommended) }
                 "NeoForge" -> NeoForgeVersions.fetchNeoForgeList(gameVersion = mc).orEmpty()
                     .map { VoidLoaderOption("NeoForge", it.versionName, !it.isBeta) }
@@ -61,7 +69,12 @@ object VoidLoaderInstaller {
      * Installs [loader] [loaderVersion] for [minecraftVersion] as a new version named
      * `<minecraftVersion>-<loader>` and returns that version name.
      */
-    data class LoaderProgress(val label: String, val fraction: Float, val speedBps: Long = 0L) {
+    data class LoaderProgress(
+        val label: String,
+        val fraction: Float,
+        val speedBps: Long = 0L,
+        val message: String = "",
+    ) {
         val percent: Int get() = (fraction * 100).toInt().coerceIn(0, 100)
     }
 
@@ -98,8 +111,9 @@ object VoidLoaderInstaller {
                 QuiltVersion(minecraftVersion, loaderVersion)
             } else null,
             forge = if (loader == "Forge") {
-                ForgeVersions.fetchForgeList(minecraftVersion).orEmpty()
-                    .firstOrNull { it.versionName == loaderVersion }
+                forgeCache["$minecraftVersion|$loaderVersion"]
+                    ?: ForgeVersions.fetchForgeList(minecraftVersion).orEmpty()
+                        .firstOrNull { it.versionName == loaderVersion }
             } else null,
             neoforge = if (loader == "NeoForge") {
                 NeoForgeVersion(loaderVersion, isLegacyForge = minecraftVersion == "1.20.1")
@@ -117,42 +131,41 @@ object VoidLoaderInstaller {
         _loaderProgress.value = LoaderProgress("Starting", 0f)
         suspendCancellableCoroutine<Unit> { cont ->
             val done = AtomicBoolean(false)
-            val observer = scope.launch {
-                // A task's progress is its own StateFlow: the task LIST does not change while a
-                // download advances, so collecting only tasksFlow left the bar frozen at 0%.
-                // Track the running task and collect its progress flow instead.
-                var progressJob: Job? = null
-                var observed: com.movtery.zalithlauncher.coroutine.Task? = null
-                installer.tasksFlow.collect { tasks ->
-                    _loaderTasks.value = tasks.map { it.title.toAndroidString(context) }
-                    val running = tasks.firstOrNull { it.task.stage.value == TaskStage.RUNNING }
-                        ?: tasks.lastOrNull()
-                    if (running == null) return@collect
-                    val label = running.title.toAndroidString(context)
-                    if (running.task !== observed) {
-                        observed = running.task
-                        progressJob?.cancel()
-                        progressJob = launch {
-                            running.task.progress.collect { raw ->
-                                _loaderProgress.value = LoaderProgress(
-                                    label,
-                                    progressFraction(raw),
-                                    running.task.rateBytesPerSec.value ?: 0L,
-                                )
-                            }
-                        }
-                    }
-                    _loaderProgress.value = LoaderProgress(
-                        label,
-                        progressFraction(running.task.progress.value),
-                        running.task.rateBytesPerSec.value ?: 0L,
-                    )
+            // tasksFlow only emits when a phase starts. Polling every 120ms reads the task that is
+            // actually RUNNING, so progress and speed update continuously throughout the phase.
+            var tasks: List<com.movtery.zalithlauncher.coroutine.TitledTask> = emptyList()
+            val taskListObserver = scope.launch {
+                installer.tasksFlow.collect { fresh ->
+                    tasks = fresh
+                    _loaderTasks.value = fresh.map { it.title.toAndroidString(context) }
                 }
             }
-            cont.invokeOnCancellation { observer.cancel() }
+            val observer = scope.launch {
+                while (isActive) {
+                    val running = tasks.firstOrNull { it.task.stage.value == TaskStage.RUNNING }
+                    if (running != null) {
+                        val label = runCatching { running.title.toAndroidString(context) }
+                            .getOrDefault("Installing ${loader}")
+                        val msg = runCatching { running.task.message.value?.toAndroidString(context) }
+                            .getOrNull().orEmpty()
+                        _loaderProgress.value = LoaderProgress(
+                            label = label,
+                            fraction = progressFraction(running.task.progress.value),
+                            speedBps = running.task.rateBytesPerSec.value?.takeIf { it > 0 } ?: 0L,
+                            message = msg,
+                        )
+                    }
+                    delay(120)
+                }
+            }
+            cont.invokeOnCancellation {
+                observer.cancel()
+                taskListObserver.cancel()
+            }
             installer.installGame(
                 onInstalled = {
                     observer.cancel()
+                    taskListObserver.cancel()
                     _loaderProgress.value = LoaderProgress("Done", 1f, 0L)
                     if (done.compareAndSet(false, true) && cont.isActive) cont.resume(Unit)
                 },

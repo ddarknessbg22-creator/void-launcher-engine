@@ -22,13 +22,25 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
+data class ComponentProgress(val done: Int, val total: Int) {
+    val fraction: Float get() = if (total > 0) done.toFloat() / total else 0f
+}
+
 abstract class AbstractUnpackTask {
     private val _taskMessage = MutableStateFlow<String?>(null)
-    /** 描述当前解压任务进度的状态 */
+    /** Description of the current unpack progress. */
     val taskMessage = _taskMessage.asStateFlow()
+
+    private val _progress = MutableStateFlow(ComponentProgress(0, 0))
+    /** File-level progress for this component. */
+    val progress = _progress.asStateFlow()
 
     fun updateMessage(message: String?) {
         _taskMessage.update { message }
+    }
+
+    fun updateProgress(done: Int, total: Int) {
+        _progress.update { ComponentProgress(done, total) }
     }
 
     abstract suspend fun checkState(): InstallableItem.State
