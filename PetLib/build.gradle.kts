@@ -126,6 +126,8 @@ androidComponents {
         }
 }
 
-tasks.named("preBuild") {
-    dependsOn(cargoBuild)
-}
+// PetLib's native library is prebuilt and committed under build/petlib-jniLibs.
+// The cargo step is only needed when the Rust source changes; skip it for normal builds.
+// tasks.named("preBuild") {
+//     dependsOn(cargoBuild)
+// }
