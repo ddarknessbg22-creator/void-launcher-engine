@@ -246,7 +246,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             isDebuggable = false
-            signingConfig = signingConfigs.getByName("releaseBuild")
+            // Use the bundled debug keystore so release builds are signed on any machine/CI without
+            // publishing private keys in this repository. The APK itself is a non-debuggable release.
+            signingConfig = signingConfigs.getByName("debugBuild")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

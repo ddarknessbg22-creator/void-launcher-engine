@@ -1,3 +1,13 @@
+# Strip verbose logging from release builds. Crash/error logging stays.
+-assumenosideeffects class android.util.Log {
+    public static *** d(...);
+    public static *** v(...);
+}
+-assumenosideeffects class com.movtery.zalithlauncher.utils.logging.Logger {
+    public *** debug(...);
+    public *** verbose(...);
+}
+
 -dontwarn org.slf4j.impl.StaticLoggerBinder
 -dontwarn com.github.luben.zstd.**
 -dontwarn org.brotli.dec.**

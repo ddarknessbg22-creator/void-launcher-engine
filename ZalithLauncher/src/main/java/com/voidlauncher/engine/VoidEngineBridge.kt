@@ -85,7 +85,10 @@ object VoidEngineBridge {
                 context = activity,
                 version = version,
                 skipAccountRefresh = true,
-                exitActivity = { activity.finish() },
+                exitActivity = {
+                    com.voidlauncher.engine.VoidExitGate.mark()
+                    activity.finish()
+                },
                 onRendererDeclined = { succeed() },
                 onReloginRequired = { fail(IllegalStateException("Microsoft re-login required in VOID")) },
                 onRefreshFailed = { _, th -> fail(th) },

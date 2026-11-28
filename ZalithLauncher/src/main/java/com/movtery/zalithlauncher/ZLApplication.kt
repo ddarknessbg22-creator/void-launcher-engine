@@ -66,7 +66,17 @@ open class ZLApplication : Application(), SingletonImageLoader.Factory {
         TaskKeepAlive.initialize(this)
 
         Thread.setDefaultUncaughtExceptionHandler { _, th ->
-            //停止所有任务
+            // A normal game quit or an OEM foreground-notification rejection is not a launcher
+            // crash. Never show the recovery screen for those.
+            if (com.voidlauncher.engine.VoidExitGate.consumeAndClear()) return@setDefaultUncaughtExceptionHandler
+            if (th.javaClass.name.contains("RemoteServiceException", true) ||
+                th.message?.contains("Bad notification for startForeground", true) == true
+            ) {
+                Logger.warning("AppCrash", "Ignored a system notification error", th)
+                return@setDefaultUncaughtExceptionHandler
+            }
+
+            // Stop all tasks
             TaskSystem.stopAll()
 
             val throwable = if (th is SplashException) th.cause!!

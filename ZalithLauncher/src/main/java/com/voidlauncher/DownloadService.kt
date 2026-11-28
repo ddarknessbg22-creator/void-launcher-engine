@@ -79,7 +79,7 @@ class DownloadService : Service() {
                 NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW),
             )
         }
-        val started = runCatching {
+        var started = runCatching {
             ServiceCompat.startForeground(
                 this,
                 NOTIFICATION_ID,
@@ -92,7 +92,18 @@ class DownloadService : Service() {
             )
         }.isSuccess
         if (!started) {
-            // Never let a notification failure crash the app; abort the service cleanly.
+            // Some OEM ROMs reject the typed FGS call or the vector small icon. Retry with the
+            // plain call and a system icon before giving up, so a download never crashes VOID.
+            started = runCatching {
+                ServiceCompat.startForeground(
+                    this,
+                    NOTIFICATION_ID,
+                    notification("Starting download", 0f, 0L, 0L, systemIcon = true),
+                    0,
+                )
+            }.isSuccess
+        }
+        if (!started) {
             stopSelf()
         }
     }
@@ -169,7 +180,13 @@ class DownloadService : Service() {
         notifications.notify(NOTIFICATION_ID, notification(text, progress, done, total))
     }
 
-    private fun notification(text: String, progress: Float, done: Long, total: Long): Notification {
+    private fun notification(
+        text: String,
+        progress: Float,
+        done: Long,
+        total: Long,
+        systemIcon: Boolean = false,
+    ): Notification {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -183,7 +200,7 @@ class DownloadService : Service() {
             "$percent%  ${Net.formatBytes(done)} / ${Net.formatBytes(total)}"
         } else "$percent%"
         return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_download)
+            .setSmallIcon(if (systemIcon) android.R.drawable.stat_sys_download else R.drawable.ic_stat_download)
             .setContentTitle("VOID · $text")
             .setContentText(detail)
             .setContentIntent(open)

@@ -4,7 +4,9 @@ import dagger.hilt.android.HiltAndroidApp
 
 import android.app.Application
 import com.movtery.zalithlauncher.game.renderer.Renderers
+import com.movtery.zalithlauncher.setting.LauncherSettings
 import com.movtery.zalithlauncher.setting.RendererSettings
+import com.movtery.zalithlauncher.setting.enums.MirrorSourceType
 import com.voidlauncher.data.JavaRepository
 import com.voidlauncher.data.SettingsRepository
 import com.voidlauncher.data.VersionRepository
@@ -23,6 +25,11 @@ class VoidApplication : com.movtery.zalithlauncher.ZLApplication() {
 
     override fun onCreate() {
         super.onCreate()
+        // Mirror-first game downloads: avoids the common "Unable to resolve host
+        // libraries.minecraft.net" failure and is measurably faster on most networks.
+        if (LauncherSettings.gameDownloadSource.getValue() == MirrorSourceType.AUTO) {
+            LauncherSettings.gameDownloadSource.save(MirrorSourceType.MIRROR)
+        }
         TokenVault.init(this)
         com.voidlauncher.util.NetConfig.onFailure = { message ->
             com.voidlauncher.engine.VoidFailureNotifier.report(this, message)

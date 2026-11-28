@@ -120,7 +120,7 @@ object LauncherSettings : SettingsRegistry() {
      */
     val gameDownloadSource = enumSetting(
         "gameDownloadSource",
-        MirrorSourceType.AUTO,
+        MirrorSourceType.MIRROR,
         MirrorSourceType.LEGACY_NAMES
     )
 
