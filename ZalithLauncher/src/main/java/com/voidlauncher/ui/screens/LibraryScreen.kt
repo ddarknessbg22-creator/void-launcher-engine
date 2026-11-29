@@ -324,19 +324,26 @@ private fun ModsSection(state: UiState, vm: VoidViewModel) {
     } else {
         state.modResults.take(40).forEach { result ->
             VoidPanel(Modifier.padding(bottom = 8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.Top) {
                     ModBox(result.iconUrl)
                     Spacer(Modifier.size(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(result.name, style = VoidDesign.Title)
+                        Text(result.name, style = VoidDesign.Title, maxLines = 2)
                         Spacer(Modifier.height(3.dp))
                         Text(result.summary, style = VoidDesign.Caption, maxLines = 2)
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        VoidPill(result.platform)
-                        Spacer(Modifier.height(4.dp))
-                        val loaderLabel = result.loaders.joinToString(" / ").ifBlank { result.platform }
-                        Text(loaderLabel.uppercase(), style = VoidDesign.Label.copy(color = VoidDesign.Muted))
+                        Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            VoidPill(result.platform)
+                            Spacer(Modifier.size(6.dp))
+                            val loaderLabel = result.loaders.joinToString(" / ")
+                                .ifBlank { "Unknown loader" }
+                            Text(
+                                loaderLabel,
+                                style = VoidDesign.Label.copy(color = VoidDesign.Muted),
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -370,13 +377,13 @@ private fun ModVersionSheet(state: UiState, vm: VoidViewModel) {
                 }
                 state.modDetail?.let { detail ->
                     Text(
-                        detail.description.ifBlank { "No description provided." },
+                        com.voidlauncher.engine.VoidModBrowser.cleanDescription(detail.description),
                         style = VoidDesign.Body,
                     )
                     if (detail.images.isNotEmpty()) {
                         Spacer(Modifier.height(14.dp))
                         VoidSectionTitle("Images")
-                        detail.images.take(6).forEach { url ->
+                        detail.images.take(8).forEach { url ->
                             Spacer(Modifier.height(8.dp))
                             coil3.compose.AsyncImage(
                                 model = url,
@@ -451,7 +458,21 @@ private fun ModVersionSheet(state: UiState, vm: VoidViewModel) {
             }
         },
         confirmButton = {
-            VoidPrimaryButton("Download", { vm.downloadMod(selected) }, Modifier.fillMaxWidth(), enabled = !state.modDownloadActive)
+            Column(Modifier.fillMaxWidth()) {
+                if (state.loaderOfSelectedVersion == "Vanilla") {
+                    Text(
+                        "Select a mod loader first to download mods",
+                        style = VoidDesign.Caption.copy(color = VoidDesign.Danger),
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    )
+                }
+                VoidPrimaryButton(
+                    "Download",
+                    { vm.downloadMod(selected) },
+                    Modifier.fillMaxWidth(),
+                    enabled = !state.modDownloadActive && state.loaderOfSelectedVersion != "Vanilla",
+                )
+            }
         },
     )
 }

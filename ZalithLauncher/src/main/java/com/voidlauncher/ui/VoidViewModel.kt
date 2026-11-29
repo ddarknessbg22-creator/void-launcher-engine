@@ -513,7 +513,7 @@ class VoidViewModel(
         // Derive the loader from the actual selected version id ("1.12.2-forge"), not from
         // an in-session toggle, so an installed loader version is always accepted.
         if (_ui.value.loaderOfSelectedVersion == "Vanilla") {
-            notify("To download mods, install a mod loader first")
+            notify("Select a mod loader first to download mods")
             return
         }
         _ui.update {

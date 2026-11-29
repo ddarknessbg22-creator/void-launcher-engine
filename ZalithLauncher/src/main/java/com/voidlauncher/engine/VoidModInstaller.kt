@@ -90,8 +90,13 @@ object VoidModInstaller {
     /** Fetches the mod's long description and screenshots from its platform. */
     suspend fun detail(result: VoidModResult): VoidModDetail = runCatching {
         val project = getProjectByVersion(result.id, result.platformKind)
-        val images = project.platformScreenshots().map { it.imageUrl }.filter { it.isNotBlank() }
         val body = (project as? com.movtery.zalithlauncher.game.download.addon.platform.modrinth.models.ModrinthSingleProject)?.body.orEmpty()
+        val images = (
+            project.platformScreenshots().map { it.imageUrl } +
+                com.voidlauncher.engine.VoidModBrowser.extractImageUrls(body)
+        ).map { it.trim() }
+            .filter { it.startsWith("http://", true) || it.startsWith("https://", true) }
+            .distinct()
         VoidModDetail(
             title = project.platformTitle(),
             description = body.ifBlank { project.platformSummary() },
@@ -119,16 +124,22 @@ object VoidModInstaller {
     ): List<VoidModVersionOption> {
         val fetched = getVersions(projectId, platform)
         return fetched.mapNotNull { candidate ->
-            val ready = runCatching { candidate.initFileStrict(projectId) }.getOrDefault(false)
-            if (!ready) return@mapNotNull null
-            val games = candidate.platformGameVersion().toList()
+            // Some platform versions need an extra metadata fetch before their download URL is
+            // available. Try it, but keep the version in the list even if that extra step fails —
+            // otherwise the download window can be empty despite the mod having many files.
+            runCatching { candidate.initFile(projectId) }
+            val games = runCatching { candidate.platformGameVersion().toList() }.getOrDefault(emptyList())
+            val fileName = runCatching { candidate.platformFileName() }.getOrNull().orEmpty()
+            val id = runCatching { candidate.platformId() }.getOrNull().orEmpty()
+            if (id.isBlank()) return@mapNotNull null
             VoidModVersionOption(
-                id = candidate.platformId(),
-                label = candidate.platformDisplayName().ifBlank { candidate.platformFileName() },
-                fileName = candidate.platformFileName(),
+                id = id,
+                label = runCatching { candidate.platformDisplayName() }.getOrNull()
+                    ?.takeIf { it.isNotBlank() } ?: fileName.ifBlank { id },
+                fileName = fileName,
                 gameVersions = games,
-                compatible = minecraftVersion in games,
-                installed = candidate.platformFileName() in installedFiles,
+                compatible = minecraftVersion.isBlank() || minecraftVersion in games,
+                installed = fileName.isNotBlank() && fileName in installedFiles,
             )
         }.sortedWith(
             compareByDescending<VoidModVersionOption> { it.installed }
@@ -152,7 +163,7 @@ object VoidModInstaller {
     ): Pair<String, String> {
         val match = getVersions(projectId, platform).firstOrNull { candidate ->
             candidate.platformId() == selectedVersionId &&
-                runCatching { candidate.initFileStrict(projectId) }.getOrDefault(false)
+                runCatching { candidate.initFile(projectId) }.getOrDefault(true)
         } ?: throw IllegalStateException("That mod file is no longer available")
 
         val gameHome = VoidPaths.root(context).absolutePath

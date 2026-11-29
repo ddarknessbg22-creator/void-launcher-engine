@@ -26,6 +26,37 @@ object VoidModBrowser {
     fun baseMinecraftVersion(versionId: String?): String? =
         versionId?.substringBefore('-')?.takeIf { it.isNotBlank() }
 
+    private val MARKDOWN_IMAGE = Regex("!\\[[^\\]]*\\]\\(([^)\\s]+)[^)]*\\)")
+    private val HTML_IMAGE = Regex("<img[^>]+src=[\"']([^\"']+)[\"'][^>]*>", RegexOption.IGNORE_CASE)
+    private val MARKDOWN_LINK = Regex("\\[([^\\]]+)\\]\\(([^)]+)\\)")
+    private val HTML_TAG = Regex("<[^>]+>")
+
+    /** Image URLs embedded in a Modrinth description body. */
+    fun extractImageUrls(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        val markdown = MARKDOWN_IMAGE.findAll(raw).map { it.groupValues[1] }.toList()
+        val html = HTML_IMAGE.findAll(raw).map { it.groupValues[1] }.toList()
+        return (markdown + html)
+            .map { it.trim() }
+            .filter { it.startsWith("http://", true) || it.startsWith("https://", true) }
+            .distinct()
+    }
+
+    /** Turns raw platform Markdown/HTML into readable plain text for the detail view. */
+    fun cleanDescription(raw: String?): String {
+        if (raw.isNullOrBlank()) return "No description provided."
+        var text = raw.replace("\r", "")
+        text = MARKDOWN_IMAGE.replace(text, "")
+        text = HTML_IMAGE.replace(text, "")
+        text = MARKDOWN_LINK.replace(text, "$1")
+        text = HTML_TAG.replace(text, " ")
+        text = Regex("(?m)^[ \\t]{4,}").replace(text, "")
+        text = Regex("\\n{3,}").replace(text, "\n\n")
+        text = text.trim()
+        if (text.length > 6000) text = text.take(6000) + "\n\n… (truncated)"
+        return text.ifBlank { "No description provided." }
+    }
+
     suspend fun search(query: String, versionId: String?): VoidModSearchResult {
         val minecraftVersion = baseMinecraftVersion(versionId)
         val filter = PlatformSearchFilter(
