@@ -21,6 +21,7 @@ package com.movtery.zalithlauncher.keepalive
 import android.app.Notification
 import android.app.Service
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -52,6 +53,12 @@ class TaskKeepAliveService : Service() {
     }
 
     private fun startForegroundNotification() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            Logger.info(TAG, "Notification permission denied; skipping foreground notification")
+            return
+        }
         val data = NotificationChannelData.TASK_SERVICE_CHANNEL
 
         val notification: Notification = NotificationCompat.Builder(this, data.channelId)

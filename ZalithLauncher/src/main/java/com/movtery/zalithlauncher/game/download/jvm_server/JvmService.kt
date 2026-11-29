@@ -21,6 +21,7 @@ package com.movtery.zalithlauncher.game.download.jvm_server
 import android.app.Notification
 import android.app.Service
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -120,6 +121,12 @@ class JvmService : Service() {
         postSummary: String? = null,
         postProgress: NoticeProgress? = null
     ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            Logger.info(TAG, "Notification permission denied; skipping foreground notification")
+            return
+        }
         //Jvm服务渠道
         val data = NotificationChannelData.JVM_SERVICE_CHANNEL
 

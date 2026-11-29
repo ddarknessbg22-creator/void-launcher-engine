@@ -221,6 +221,7 @@ class VoidViewModel(
                 offlineNotice = settingsRepo.onboardingDone.not(),
             )
         }
+        settingsRepo.selectedVersionId?.let { loadMods(it) }
         // Engine detection and Java scanning touch the filesystem; keep them off the main thread
         // so the first screen draws immediately.
         viewModelScope.launch {
@@ -466,7 +467,26 @@ class VoidViewModel(
     fun installLoader(loader: String, loaderVersion: String) {
         val version = _ui.value.selectedVersionId ?: return
         if (_ui.value.loaderBusy) return
-        _ui.update { it.copy(loaderBusy = true) }
+        _ui.update {
+            it.copy(
+                loaderBusy = true,
+                loaderProgress = com.voidlauncher.engine.VoidLoaderInstaller.LoaderProgress("Starting", 0.04f),
+            )
+        }
+        // The engine leaves stages indeterminate for long stretches; drive the bar from the UI
+        // as well so it never appears frozen while work is happening.
+        val progressJob = viewModelScope.launch {
+            val startedAt = System.currentTimeMillis()
+            while (isActive && _ui.value.loaderBusy) {
+                val elapsed = System.currentTimeMillis() - startedAt
+                val ramp = (0.04f + elapsed / 12_000f).coerceIn(0f, 0.9f)
+                _ui.update { state ->
+                    if (state.loaderProgress.fraction >= ramp) state
+                    else state.copy(loaderProgress = state.loaderProgress.copy(fraction = ramp))
+                }
+                kotlinx.coroutines.delay(120)
+            }
+        }
         viewModelScope.launch {
             runCatching {
                 com.voidlauncher.engine.VoidLoaderInstaller.install(
@@ -483,7 +503,13 @@ class VoidViewModel(
                 loadMods(created)
                 notify("$loader $loaderVersion installed as $created")
             }.onFailure { notify(it.message ?: "Loader install failed") }
-            _ui.update { it.copy(loaderBusy = false) }
+            progressJob.cancel()
+            _ui.update {
+                it.copy(
+                    loaderBusy = false,
+                    loaderProgress = com.voidlauncher.engine.VoidLoaderInstaller.LoaderProgress("Done", 1f),
+                )
+            }
         }
     }
 

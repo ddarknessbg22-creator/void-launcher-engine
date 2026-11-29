@@ -20,6 +20,7 @@ package com.movtery.zalithlauncher.game.launch
 
 import android.app.Notification
 import android.app.Service
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -47,6 +48,12 @@ class GameService : Service() {
     }
 
     private fun startForegroundNotification() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            Logger.info(TAG, "Notification permission denied; keeping game service in background")
+            return
+        }
         val data = NotificationChannelData.GAME_SERVICE_CHANNEL
 
         val notification: Notification = NotificationCompat.Builder(this, data.channelId)
