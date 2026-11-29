@@ -477,7 +477,7 @@ class VoidViewModel(
         // as well so it never appears frozen while work is happening.
         val progressJob = viewModelScope.launch {
             val startedAt = System.currentTimeMillis()
-            while (isActive && _ui.value.loaderBusy) {
+            while (this@launch.isActive && _ui.value.loaderBusy) {
                 val elapsed = System.currentTimeMillis() - startedAt
                 val ramp = (0.04f + elapsed / 12_000f).coerceIn(0f, 0.9f)
                 _ui.update { state ->
