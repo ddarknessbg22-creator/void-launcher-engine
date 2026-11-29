@@ -60,7 +60,7 @@ object VoidEngineBridge {
         version.getVersionConfig().apply {
             isolationType = SettingState.ENABLE
             skipGameIntegrityCheck = SettingState.ENABLE
-            jvmArgs = settings.jvmArgs
+            jvmArgs = optimizedJvmArgs(settings.jvmArgs)
             ramAllocation = settings.memoryMb
         }
 
@@ -86,8 +86,11 @@ object VoidEngineBridge {
                 version = version,
                 skipAccountRefresh = true,
                 exitActivity = {
+                    // Do NOT finish the launcher here. GameLaunchFlow calls this right after it
+                    // starts VMActivity, before the game has rendered anything. Finishing the only
+                    // Activity made any game-side failure look like "VOID crashed to desktop".
+                    // Keeping it underneath gives the user a way back when the game exits/fails.
                     com.voidlauncher.engine.VoidExitGate.mark()
-                    activity.finish()
                 },
                 onRendererDeclined = { succeed() },
                 onReloginRequired = { fail(IllegalStateException("Microsoft re-login required in VOID")) },
@@ -99,6 +102,18 @@ object VoidEngineBridge {
             )
         }
     }
+
+    /** Engine-side GC tuning. No launcher setting/config is exposed for this. */
+    private fun optimizedJvmArgs(user: String): String =
+        (listOf(user) + listOf(
+            "-XX:+UseG1GC",
+            "-XX:MaxGCPauseMillis=40",
+            "-XX:G1NewSizePercent=30",
+            "-XX:+ParallelRefProcEnabled",
+        )).flatMap { it.trim().split(Regex("\\s+")) }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(" ")
 
     private fun VoidAccount.toZalithAccount(): Account {
         val microsoft = type == VoidAccountType.MICROSOFT

@@ -324,8 +324,8 @@ private fun ModsSection(state: UiState, vm: VoidViewModel) {
         }
     } else {
         state.modResults.take(40).forEach { result ->
-            VoidPanel(Modifier.padding(bottom = 8.dp)) {
-                Row(verticalAlignment = Alignment.Top) {
+            VoidPanel(Modifier.padding(bottom = 8.dp), onClick = { vm.openMod(result) }) {
+                    Row(verticalAlignment = Alignment.Top) {
                     ModBox(result.iconUrl)
                     Spacer(Modifier.size(10.dp))
                     Column(Modifier.weight(1f)) {
@@ -347,8 +347,7 @@ private fun ModsSection(state: UiState, vm: VoidViewModel) {
                         }
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                VoidSecondaryButton("View details", { vm.openMod(result) }, Modifier.fillMaxWidth())
+
             }
         }
         if (state.modResults.isEmpty() && state.modQuery.isNotBlank() && !state.modSearching) {
@@ -363,48 +362,11 @@ private fun ModVersionSheet(state: UiState, vm: VoidViewModel) {
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { vm.closeMod() },
         containerColor = VoidDesign.Panel,
-        title = { Text(state.modDetail?.title ?: selected.name, style = VoidDesign.Title) },
+        title = { Text(selected.name, style = VoidDesign.Title, maxLines = 2) },
         text = {
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
             ) {
-                if (state.modDetailLoading) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = VoidDesign.Ink)
-                        Spacer(Modifier.size(10.dp))
-                        Text("Loading description…", style = VoidDesign.Caption)
-                    }
-                    Spacer(Modifier.height(12.dp))
-                }
-                state.modDetail?.let { detail ->
-                    Text(
-                        com.voidlauncher.engine.VoidModBrowser.cleanDescription(detail.description),
-                        style = VoidDesign.Body,
-                    )
-                    if (detail.images.isNotEmpty()) {
-                        Spacer(Modifier.height(14.dp))
-                        VoidSectionTitle("Images")
-                        detail.images.take(8).forEach { url ->
-                            Spacer(Modifier.height(8.dp))
-                            coil3.compose.AsyncImage(
-                                model = url,
-                                contentDescription = "Mod screenshot",
-                                modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp).clip(RoundedCornerShape(8.dp)),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        listOfNotNull(
-                            detail.author.takeIf { it.isNotBlank() }?.let { "By $it" },
-                            if (detail.downloads > 0) {
-                                String.format(java.util.Locale.US, "%,d downloads", detail.downloads)
-                            } else null,
-                        ).joinToString(" · "),
-                        style = VoidDesign.Caption,
-                    )
-                    Spacer(Modifier.height(14.dp))
-                }
                 VoidSectionTitle("Versions")
                 if (state.loaderOfSelectedVersion == "Vanilla") {
                     Text(
@@ -441,7 +403,11 @@ private fun ModVersionSheet(state: UiState, vm: VoidViewModel) {
                         modifier = Modifier.clickable { vm.downloadMod(selected) })
                 } else {
                     state.modVersions.forEach { option ->
-                        VoidPanel(Modifier.padding(bottom = 6.dp)) {
+                        val canDownload = option.compatible && !option.installed && !state.modDownloadActive
+                        VoidPanel(
+                            Modifier.padding(bottom = 6.dp),
+                            onClick = if (canDownload) ({ vm.installModVersion(option) }) else null,
+                        ) {
                             Text(option.label, style = VoidDesign.Body, maxLines = 2)
                             Spacer(Modifier.height(2.dp))
                             if (option.recommended) {
@@ -464,10 +430,11 @@ private fun ModVersionSheet(state: UiState, vm: VoidViewModel) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 when {
                                     option.installed -> VoidPill("Installed", active = true)
-                                    option.compatible -> VoidSecondaryButton(
-                                        "Download this file", { vm.installModVersion(option) },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        enabled = !state.modDownloadActive,
+                                    option.compatible -> Text(
+                                        if (canDownload) "TAP TO DOWNLOAD" else "DOWNLOADING…",
+                                        style = VoidDesign.Label.copy(
+                                            color = if (option.recommended) Color(0xFF7CFF6B) else VoidDesign.Ink,
+                                        ),
                                     )
                                     else -> VoidPill("Other MC")
                                 }

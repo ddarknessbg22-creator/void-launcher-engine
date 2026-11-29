@@ -624,21 +624,7 @@ class VoidViewModel(
     }
 
     fun openMod(result: com.voidlauncher.engine.VoidModResult) {
-        _ui.update {
-            it.copy(
-                modSelected = result,
-                modDetail = null,
-                modDetailLoading = true,
-                modVersions = emptyList(),
-                modVersionsFor = null,
-            )
-        }
-        viewModelScope.launch {
-            val detail = com.voidlauncher.engine.VoidModInstaller.detail(result)
-            _ui.update { it.copy(modDetail = detail, modDetailLoading = false) }
-        }
-        // Load versions immediately so the detail dialog opens with files ready, instead of
-        // requiring a second click on the Download button.
+        _ui.update { it.copy(modSelected = result, modVersions = emptyList(), modVersionsFor = null) }
         loadModVersions(result)
     }
 
