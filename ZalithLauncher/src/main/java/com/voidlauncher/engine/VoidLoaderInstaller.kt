@@ -141,21 +141,28 @@ object VoidLoaderInstaller {
                 }
             }
             val observer = scope.launch {
+                var elapsedMs = 0L
                 while (isActive) {
                     val running = tasks.firstOrNull { it.task.stage.value == TaskStage.RUNNING }
-                    if (running != null) {
-                        val label = runCatching { running.title.toAndroidString(context) }
-                            .getOrDefault("Installing ${loader}")
-                        val msg = runCatching { running.task.message.value?.toAndroidString(context) }
-                            .getOrNull().orEmpty()
-                        _loaderProgress.value = LoaderProgress(
-                            label = label,
-                            fraction = progressFraction(running.task.progress.value),
-                            speedBps = running.task.rateBytesPerSec.value?.takeIf { it > 0 } ?: 0L,
-                            message = msg,
-                        )
-                    }
+                    val rawFraction = running?.let { progressFraction(it.task.progress.value) } ?: 0f
+                    // The engine leaves progress at -1 for many phases (JSON fetch, installer
+                    // analysis, verification). Ramp visibly while that happens; a real value always
+                    // wins over the ramp.
+                    val ramp = (elapsedMs / 24_000f).coerceIn(0f, 0.92f)
+                    val fraction = if (rawFraction > 0f) rawFraction else ramp
+                    val label = running?.let { runCatching { it.title.toAndroidString(context) }.getOrNull() }
+                        ?: "Preparing ${loader} files"
+                    val msg = running?.let {
+                        runCatching { it.task.message.value?.toAndroidString(context) }.getOrNull()
+                    }.orEmpty()
+                    _loaderProgress.value = LoaderProgress(
+                        label = label,
+                        fraction = fraction,
+                        speedBps = running?.task?.rateBytesPerSec?.value?.takeIf { it > 0 } ?: 0L,
+                        message = msg,
+                    )
                     delay(120)
+                    elapsedMs += 120
                 }
             }
             cont.invokeOnCancellation {
