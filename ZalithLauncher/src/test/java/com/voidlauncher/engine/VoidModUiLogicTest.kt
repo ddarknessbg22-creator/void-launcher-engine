@@ -6,12 +6,14 @@ import org.junit.Test
 /** Regression tests for VOID 1.0.1 mod-browser and loader UI fixes. */
 class VoidModUiLogicTest {
     @Test fun descriptionIsCleanedAndImagesExtracted() {
-        val raw = "Hi [site](https://example.com)\n![pic](https://cdn/x.png)\n<p align=\"center\"><img src=\"https://cdn/y.png\"></p>"
+        val raw = "### Tech Reborn\nHi [site](https://example.com)\n![pic](https://cdn/x.png)\n## Features\n<p align=\"center\"><img src=\"https://cdn/y.png\"></p>"
         val clean = VoidModBrowser.cleanDescription(raw)
         assertEquals(false, clean.contains("<"))
         assertEquals(false, clean.contains("https://"))
         assertEquals(true, clean.contains("Hi site"))
         assertEquals(false, clean.contains("&nbsp"))
+        assertEquals(false, clean.contains("###"))
+        assertEquals(false, clean.contains("## "))
         val images = VoidModBrowser.extractImageUrls(raw)
         assertEquals(listOf("https://cdn/x.png", "https://cdn/y.png"), images)
     }

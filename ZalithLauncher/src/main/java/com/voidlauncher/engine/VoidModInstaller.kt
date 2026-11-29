@@ -23,6 +23,8 @@ data class VoidModVersionOption(
     val compatible: Boolean,
     val installed: Boolean,
     val recommended: Boolean = false,
+    val downloadUrl: String = "",
+    val sha1: String? = null,
 )
 
 data class VoidModResult(
@@ -140,6 +142,8 @@ object VoidModInstaller {
                 gameVersions = games,
                 compatible = minecraftVersion.isBlank() || minecraftVersion in games,
                 installed = fileName.isNotBlank() && fileName in installedFiles,
+                downloadUrl = runCatching { candidate.platformDownloadUrl() }.getOrDefault(""),
+                sha1 = runCatching { candidate.platformSha1() }.getOrNull(),
             )
         }.sortedWith(
             compareByDescending<VoidModVersionOption> { it.installed }
@@ -156,29 +160,28 @@ object VoidModInstaller {
         context: Context,
         projectId: String,
         platform: Platform,
-        selectedVersionId: String,
+        option: VoidModVersionOption,
         minecraftVersion: String,
         installedVersionId: String,
         onProgress: (bytesDone: Long, bytesTotal: Long) -> Unit = { _, _ -> },
     ): Pair<String, String> {
-        val match = getVersions(projectId, platform).firstOrNull { candidate ->
-            candidate.platformId() == selectedVersionId &&
-                runCatching { candidate.initFile(projectId) }.getOrDefault(true)
-        } ?: throw IllegalStateException("That mod file is no longer available")
+        if (option.downloadUrl.isBlank()) {
+            throw IllegalStateException("That mod file has no download URL")
+        }
 
         val gameHome = VoidPaths.root(context).absolutePath
         val version = VersionsManager.loadVersion(gameHome, installedVersionId)
             ?: throw IllegalStateException("$installedVersionId is not installed")
 
-        val fileName = match.platformFileName()
-        val cache = File(context.cacheDir, "void-addons/${match.platformSha1() ?: selectedVersionId}")
+        val fileName = option.fileName.ifBlank { option.id }
+        val cache = File(context.cacheDir, "void-addons/${option.sha1 ?: option.id}")
         cache.parentFile?.mkdirs()
 
         // Real streaming download, verified and cancellable, with byte-level progress.
         Net.downloadToFile(
-            url = match.platformDownloadUrl(),
+            url = option.downloadUrl,
             destination = cache,
-            expectedSha1 = match.platformSha1(),
+            expectedSha1 = option.sha1,
             onProgress = onProgress,
         )
 

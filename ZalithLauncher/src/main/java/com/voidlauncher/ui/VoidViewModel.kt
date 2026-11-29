@@ -31,7 +31,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 data class UiState(
@@ -76,6 +78,7 @@ data class UiState(
     val modVersions: List<com.voidlauncher.engine.VoidModVersionOption> = emptyList(),
     val modVersionLoading: Boolean = false,
     val modDownloadActive: Boolean = false,
+    val modDownloadStage: String = "",
     val modDownloadProgress: Float = 0f,
     val modDownloadBytes: Long = 0L,
     val modDownloadTotal: Long = 0L,
@@ -213,14 +216,20 @@ class VoidViewModel(
         _ui.update {
             it.copy(
                 selectedVersionId = settingsRepo.selectedVersionId,
-                engines = engines.detect(),
                 preferredEngine = settingsRepo.preferredEngine,
                 lastLaunchMessage = settingsRepo.lastLaunchMessage,
-                javaRuntimes = (javaRepo.scan() + com.voidlauncher.engine.VoidRuntimes.installed())
-                    .distinctBy { it.path }
-                    .sortedByDescending { it.majorVersion },
                 offlineNotice = settingsRepo.onboardingDone.not(),
             )
+        }
+        // Engine detection and Java scanning touch the filesystem; keep them off the main thread
+        // so the first screen draws immediately.
+        viewModelScope.launch {
+            val detected = withContext(Dispatchers.IO) {
+                engines.detect() to (javaRepo.scan() + com.voidlauncher.engine.VoidRuntimes.installed())
+                    .distinctBy { it.path }
+                    .sortedByDescending { it.majorVersion }
+            }
+            _ui.update { it.copy(engines = detected.first, javaRuntimes = detected.second) }
         }
         refreshVersions()
         // A queued launch is only resumed when the user actually presses Play.
@@ -558,6 +567,7 @@ class VoidViewModel(
         _ui.update {
             it.copy(
                 modDownloadActive = true,
+                modDownloadStage = "Preparing download",
                 modDownloadProgress = 0f,
                 modDownloadBytes = 0L,
                 modDownloadTotal = 0L,
@@ -570,12 +580,14 @@ class VoidViewModel(
                     projectId = selected.id,
                     platform = selected.platformKind,
                     selectedVersionId = option.id,
+                    option = option,
                     minecraftVersion = com.voidlauncher.engine.VoidModBrowser
                         .baseMinecraftVersion(versionId).orEmpty(),
                     installedVersionId = versionId,
                     onProgress = { done, total ->
                         _ui.update { state ->
                             state.copy(
+                                modDownloadStage = "Downloading",
                                 modDownloadBytes = done,
                                 modDownloadTotal = total,
                                 modDownloadProgress = if (total > 0) done.toFloat() / total else 0f,
@@ -605,6 +617,7 @@ class VoidViewModel(
                 it.copy(
                     modVersionLoading = false,
                     modDownloadActive = false,
+                    modDownloadStage = "",
                     modDownloadProgress = 0f,
                 )
             }

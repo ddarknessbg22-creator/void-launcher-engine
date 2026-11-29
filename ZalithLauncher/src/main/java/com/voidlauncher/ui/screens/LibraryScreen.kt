@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -405,9 +406,18 @@ private fun ModVersionSheet(state: UiState, vm: VoidViewModel) {
                     Spacer(Modifier.height(14.dp))
                 }
                 VoidSectionTitle("Versions")
+                if (state.loaderOfSelectedVersion == "Vanilla") {
+                    Text(
+                        "Select a mod loader first to download mods",
+                        style = VoidDesign.Caption.copy(color = VoidDesign.Danger),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
                 if (state.modDownloadActive) {
                     Text(
-                        "Downloading ${Net.formatBytes(state.modDownloadBytes)} / ${Net.formatBytes(state.modDownloadTotal)}",
+                        if (state.modDownloadTotal > 0)
+                            "${Net.formatBytes(state.modDownloadBytes)} / ${Net.formatBytes(state.modDownloadTotal)}"
+                        else state.modDownloadStage.ifBlank { "Preparing download" },
                         style = VoidDesign.Caption,
                     )
                     Spacer(Modifier.height(6.dp))
@@ -434,12 +444,22 @@ private fun ModVersionSheet(state: UiState, vm: VoidViewModel) {
                         VoidPanel(Modifier.padding(bottom = 6.dp)) {
                             Text(option.label, style = VoidDesign.Body, maxLines = 2)
                             Spacer(Modifier.height(2.dp))
-                            Text(
-                                if (option.recommended) "RECOMMENDED · ${state.selectedVersionId ?: "this version"}"
-                                else option.gameVersions.take(4).joinToString(", "),
-                                style = VoidDesign.Caption,
-                                maxLines = 1,
-                            )
+                            if (option.recommended) {
+                                Text(
+                                    "★ RECOMMENDED · ${state.selectedVersionId ?: "this version"}",
+                                    style = VoidDesign.Label.copy(
+                                        color = Color(0xFF7CFF6B),
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    maxLines = 1,
+                                )
+                            } else {
+                                Text(
+                                    option.gameVersions.take(4).joinToString(", "),
+                                    style = VoidDesign.Caption,
+                                    maxLines = 1,
+                                )
+                            }
                             Spacer(Modifier.height(8.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 when {
@@ -458,26 +478,7 @@ private fun ModVersionSheet(state: UiState, vm: VoidViewModel) {
             }
         },
         confirmButton = {
-            Column(Modifier.fillMaxWidth()) {
-                if (state.loaderOfSelectedVersion == "Vanilla") {
-                    Text(
-                        "Select a mod loader first to download mods",
-                        style = VoidDesign.Caption.copy(color = VoidDesign.Danger),
-                        modifier = Modifier.padding(bottom = 6.dp),
-                    )
-                }
-                val recommended = state.modVersions.firstOrNull { it.compatible && !it.installed }
-                    ?: state.modVersions.firstOrNull { !it.installed }
-                VoidPrimaryButton(
-                    "Download",
-                    {
-                        if (recommended != null) vm.installModVersion(recommended)
-                        else vm.downloadMod(selected)
-                    },
-                    Modifier.fillMaxWidth(),
-                    enabled = !state.modDownloadActive && state.loaderOfSelectedVersion != "Vanilla",
-                )
-            }
+            TextButton(onClick = { vm.closeMod() }) { Text("Close", color = VoidDesign.Ink) }
         },
     )
 }

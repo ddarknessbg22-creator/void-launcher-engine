@@ -49,6 +49,8 @@ object VoidModBrowser {
         text = MARKDOWN_IMAGE.replace(text, "")
         text = HTML_IMAGE.replace(text, "")
         text = MARKDOWN_LINK.replace(text, "$1")
+        text = Regex("(?m)^\\s{0,3}#{1,6}\\s*").replace(text, "")
+        text = Regex("(?m)^\\s{0,3}>\\s?").replace(text, "")
         text = HTML_TAG.replace(text, " ")
         text = Regex("&nbsp;?", RegexOption.IGNORE_CASE).replace(text, " ")
         text = Regex("&amp;", RegexOption.IGNORE_CASE).replace(text, "&")
