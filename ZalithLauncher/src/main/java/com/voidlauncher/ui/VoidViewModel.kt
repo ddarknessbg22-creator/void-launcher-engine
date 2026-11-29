@@ -579,7 +579,6 @@ class VoidViewModel(
                     context = appContext,
                     projectId = selected.id,
                     platform = selected.platformKind,
-                    selectedVersionId = option.id,
                     option = option,
                     minecraftVersion = com.voidlauncher.engine.VoidModBrowser
                         .baseMinecraftVersion(versionId).orEmpty(),
