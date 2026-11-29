@@ -1,6 +1,8 @@
 package com.voidlauncher.data
 
 import android.content.Context
+import com.movtery.zalithlauncher.game.addons.mirror.MirrorPriority
+import com.movtery.zalithlauncher.game.addons.mirror.mapBMCLMirrorUrls
 import com.voidlauncher.model.AssetIndex
 import com.voidlauncher.model.DownloadState
 import com.voidlauncher.model.InstalledVersion
@@ -256,7 +258,7 @@ class VersionRepository(context: Context) {
 
                     val objects = assetIndex.objects.values.toList()
                     val counter = AtomicInteger(0)
-                    objects.chunked(com.voidlauncher.util.NetConfig.parallelDownloads.coerceIn(1, 16)).map { chunk ->
+                    objects.chunked(64).map { chunk ->
                         async(Dispatchers.IO) {
                             for (obj in chunk) {
                                 if (cancelled()) throw CancellationException()
@@ -264,22 +266,30 @@ class VersionRepository(context: Context) {
                                 val file = File(File(VoidPaths.objects(root), prefix), obj.hash)
                                 // One bad/transient asset (e.g. DNS blip) must not abort the
                                 // whole install. Retry via NetConfig, then skip and report.
-                                val ok = runCatching {
-                                    var previous = 0L
-                                    Net.downloadToFile(
-                                        url = "https://resources.download.minecraft.net/$prefix/${obj.hash}",
-                                        destination = file,
-                                        expectedSha1 = obj.hash,
-                                        onProgress = { done, _ -> track(done - previous); previous = done },
-                                        isCancelled = cancelled,
-                                    )
-                                }.isSuccess
+                                val urls = "https://resources.download.minecraft.net/$prefix/${obj.hash}"
+                                    .mapBMCLMirrorUrls(mainland = true, priority = MirrorPriority.MIRROR_FIRST)
+                                var ok = false
+                                for (url in urls) {
+                                    ok = runCatching {
+                                        var previous = 0L
+                                        Net.downloadToFile(
+                                            url = url,
+                                            destination = file,
+                                            expectedSha1 = obj.hash,
+                                            onProgress = { done, _ ->
+                                                track(done - previous)
+                                                previous = done
+                                                publish("Downloading assets", obj.hash)
+                                            },
+                                            isCancelled = cancelled,
+                                        )
+                                    }.isSuccess
+                                    if (ok) break
+                                }
                                 filesDone.incrementAndGet()
                                 counter.incrementAndGet()
-                                if (!ok) {
-                                    skipped.incrementAndGet()
-                                    publish("Downloading assets", obj.hash)
-                                }
+                                if (!ok) skipped.incrementAndGet()
+                                publish("Downloading assets", "")
                             }
                         }
                     }.awaitAll()

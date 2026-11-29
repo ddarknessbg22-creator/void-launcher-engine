@@ -148,7 +148,7 @@ object VoidLoaderInstaller {
                     // The engine leaves progress at -1 for many phases (JSON fetch, installer
                     // analysis, verification). Ramp visibly while that happens; a real value always
                     // wins over the ramp.
-                    val ramp = (elapsedMs / 24_000f).coerceIn(0f, 0.92f)
+                    val ramp = (0.08f + elapsedMs / 10_000f).coerceIn(0f, 0.92f)
                     val fraction = if (rawFraction > 0f) rawFraction else ramp
                     val label = running?.let { runCatching { it.title.toAndroidString(context) }.getOrNull() }
                         ?: "Preparing ${loader} files"

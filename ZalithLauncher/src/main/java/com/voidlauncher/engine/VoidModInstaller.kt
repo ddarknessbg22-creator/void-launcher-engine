@@ -8,6 +8,7 @@ import com.movtery.zalithlauncher.game.download.addon.platform.PlatformClasses
 import com.movtery.zalithlauncher.game.download.addon.platform.PlatformSearchData
 import com.movtery.zalithlauncher.game.download.addon.platform.PlatformSearchFilter
 import com.movtery.zalithlauncher.game.download.addon.platform.curseforge.CurseForgeSearcher
+import com.movtery.zalithlauncher.game.download.addon.platform.curseforge.MCIM_CURSEFORGE_API
 import com.movtery.zalithlauncher.game.download.addon.platform.getProjectByVersion
 import com.movtery.zalithlauncher.game.download.addon.platform.getVersions
 import com.movtery.zalithlauncher.game.download.addon.platform.modrinth.ModrinthSearcher
@@ -126,7 +127,16 @@ object VoidModInstaller {
         minecraftVersion: String,
         installedFiles: Set<String>,
     ): List<VoidModVersionOption> {
-        val fetched = getVersions(projectId, platform)
+        val fetched = if (platform == Platform.CURSEFORGE) {
+            // The official CurseForge API requires a key we do not ship. The MCIM mirror serves
+            // the same version metadata and file URLs without one.
+            runCatching {
+                CurseForgeSearcher(api = MCIM_CURSEFORGE_API, source = "CurseForge mirror")
+                    .getVersions(projectId)
+            }.getOrElse { getVersions(projectId, platform) }
+        } else {
+            getVersions(projectId, platform)
+        }
         return fetched.mapNotNull { candidate ->
             // Some platform versions need an extra metadata fetch before their download URL is
             // available. Try it, but keep the version in the list even if that extra step fails —
