@@ -1,6 +1,7 @@
 package com.voidlauncher.engine
 
-import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.movtery.zalithlauncher.game.download.addon.platform.Platform
 import com.movtery.zalithlauncher.game.download.addon.platform.PlatformClasses
 import com.movtery.zalithlauncher.game.download.addon.platform.PlatformSearchData
@@ -177,18 +178,41 @@ object VoidModInstaller {
         val cache = File(context.cacheDir, "void-addons/${option.sha1 ?: option.id}")
         cache.parentFile?.mkdirs()
 
-        // Real streaming download, verified and cancellable, with byte-level progress.
-        Net.downloadToFile(
-            url = option.downloadUrl,
-            destination = cache,
-            expectedSha1 = option.sha1,
-            onProgress = onProgress,
-        )
+        // Mirror-first candidates. The device DNS often cannot resolve cdn.modrinth.com or the
+        // Forge CDN; the MCIM mirror serves the same files under the same path.
+        val mirror = when {
+            option.downloadUrl.startsWith("https://cdn.modrinth.com") ->
+                option.downloadUrl.replaceFirst("https://cdn.modrinth.com", "https://mod.mcimirror.top")
+            option.downloadUrl.startsWith("https://edge.forgecdn.net") ->
+                option.downloadUrl.replaceFirst("https://edge.forgecdn.net", "https://mod.mcimirror.top")
+            option.downloadUrl.startsWith("https://media.forgecdn.net") ->
+                option.downloadUrl.replaceFirst("https://media.forgecdn.net", "https://mod.mcimirror.top")
+            else -> null
+        }
+        val urls = listOfNotNull(mirror, option.downloadUrl).distinct()
+        var lastError: Throwable? = null
+        withContext(Dispatchers.IO) {
+            for (url in urls) {
+                try {
+                    Net.downloadToFile(
+                        url = url,
+                        destination = cache,
+                        expectedSha1 = option.sha1,
+                        onProgress = onProgress,
+                    )
+                    lastError = null
+                    break
+                } catch (t: Throwable) {
+                    lastError = t
+                }
+            }
+            if (lastError != null) throw lastError
 
-        val modsDir = File(version.getGameDir(), VersionFolders.MOD.folderName)
-        modsDir.mkdirs()
-        val target = File(modsDir, fileName)
-        cache.copyTo(target, overwrite = true)
+            val modsDir = File(version.getGameDir(), VersionFolders.MOD.folderName)
+            modsDir.mkdirs()
+            val target = File(modsDir, fileName)
+            cache.copyTo(target, overwrite = true)
+        }
         return fileName to projectId
     }
 }
