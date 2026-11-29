@@ -42,23 +42,26 @@ class DownloadService : Service() {
         const val EXTRA_MAJOR = "void.extra.major"
         const val EXTRA_COMPONENT = "void.extra.component"
 
+        private fun start(context: Context, intent: Intent) {
+            val canNotify = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (canNotify) context.startForegroundService(intent) else context.startService(intent)
+        }
+
         fun startVersion(context: Context, id: String) {
-            context.startForegroundService(
-                Intent(context, DownloadService::class.java).apply {
-                    action = ACTION_VERSION
-                    putExtra(EXTRA_ID, id)
-                },
-            )
+            start(context, Intent(context, DownloadService::class.java).apply {
+                action = ACTION_VERSION
+                putExtra(EXTRA_ID, id)
+            })
         }
 
         fun startJava(context: Context, component: String, major: Int) {
-            context.startForegroundService(
-                Intent(context, DownloadService::class.java).apply {
-                    action = ACTION_JAVA
-                    putExtra(EXTRA_COMPONENT, component)
-                    putExtra(EXTRA_MAJOR, major)
-                },
-            )
+            start(context, Intent(context, DownloadService::class.java).apply {
+                action = ACTION_JAVA
+                putExtra(EXTRA_COMPONENT, component)
+                putExtra(EXTRA_MAJOR, major)
+            })
         }
     }
 
@@ -79,33 +82,42 @@ class DownloadService : Service() {
                 NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW),
             )
         }
-        var started = runCatching {
-            ServiceCompat.startForeground(
-                this,
-                NOTIFICATION_ID,
-                notification("Starting download", 0f, 0L, 0L),
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                } else {
-                    0
-                },
-            )
-        }.isSuccess
-        if (!started) {
-            // Some OEM ROMs reject the typed FGS call or the vector small icon. Retry with the
-            // plain call and a system icon before giving up, so a download never crashes VOID.
+        var started = false
+        val canNotify = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (canNotify) {
             started = runCatching {
                 ServiceCompat.startForeground(
                     this,
                     NOTIFICATION_ID,
-                    notification("Starting download", 0f, 0L, 0L, systemIcon = true),
-                    0,
+                    notification("Starting download", 0f, 0L, 0L),
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                    } else {
+                        0
+                    },
                 )
             }.isSuccess
+            if (!started) {
+                // Some OEM ROMs reject the typed FGS call or the vector small icon. Retry with
+                // the plain call and a system icon before giving up.
+                started = runCatching {
+                    ServiceCompat.startForeground(
+                        this,
+                        NOTIFICATION_ID,
+                        notification("Starting download", 0f, 0L, 0L, systemIcon = true),
+                        0,
+                    )
+                }.isSuccess
+            }
         }
-        if (!started) {
+        if (canNotify && !started) {
+            // Never let a notification failure crash VOID; stop cleanly instead.
             stopSelf()
         }
+        // When notification permission is denied the download still runs in-process without a
+        // notification. No startForeground call means no RemoteServiceException on Android 16.
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
