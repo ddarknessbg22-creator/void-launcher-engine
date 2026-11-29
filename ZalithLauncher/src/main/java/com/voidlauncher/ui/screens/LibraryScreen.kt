@@ -396,7 +396,9 @@ private fun ModVersionSheet(state: UiState, vm: VoidViewModel) {
                     Text(
                         listOfNotNull(
                             detail.author.takeIf { it.isNotBlank() }?.let { "By $it" },
-                            if (detail.downloads > 0) "${Net.formatBytes(detail.downloads)} downloads" else null,
+                            if (detail.downloads > 0) {
+                                String.format(java.util.Locale.US, "%,d downloads", detail.downloads)
+                            } else null,
                         ).joinToString(" · "),
                         style = VoidDesign.Caption,
                     )
@@ -423,30 +425,28 @@ private fun ModVersionSheet(state: UiState, vm: VoidViewModel) {
                         Text("Finding compatible versions", style = VoidDesign.Caption)
                     }
                 } else if (state.modVersions.isEmpty()) {
-                    Text("No versions for this Minecraft version.", style = VoidDesign.Caption)
+                    Text("No files available right now.", style = VoidDesign.Caption)
+                    Spacer(Modifier.height(6.dp))
+                    Text("RETRY", style = VoidDesign.Label.copy(color = VoidDesign.Ink),
+                        modifier = Modifier.clickable { vm.downloadMod(selected) })
                 } else {
                     state.modVersions.forEach { option ->
                         VoidPanel(Modifier.padding(bottom = 6.dp)) {
+                            Text(option.label, style = VoidDesign.Body, maxLines = 2)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                if (option.recommended) "RECOMMENDED · ${state.selectedVersionId ?: "this version"}"
+                                else option.gameVersions.take(4).joinToString(", "),
+                                style = VoidDesign.Caption,
+                                maxLines = 1,
+                            )
+                            Spacer(Modifier.height(8.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(option.label, style = VoidDesign.Body)
-                                        if (option.recommended) {
-                                            Spacer(Modifier.size(6.dp))
-                                            Text("★", color = Color(0xFF7CFF6B), style = VoidDesign.Body)
-                                        }
-                                    }
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        if (option.recommended) "Best match for ${state.selectedVersionId ?: "this version"}"
-                                        else option.gameVersions.take(4).joinToString(", "),
-                                        style = VoidDesign.Caption,
-                                    )
-                                }
                                 when {
                                     option.installed -> VoidPill("Installed", active = true)
                                     option.compatible -> VoidSecondaryButton(
-                                        "Download", { vm.installModVersion(option) },
+                                        "Download this file", { vm.installModVersion(option) },
+                                        modifier = Modifier.fillMaxWidth(),
                                         enabled = !state.modDownloadActive,
                                     )
                                     else -> VoidPill("Other MC")
@@ -466,9 +466,14 @@ private fun ModVersionSheet(state: UiState, vm: VoidViewModel) {
                         modifier = Modifier.padding(bottom = 6.dp),
                     )
                 }
+                val recommended = state.modVersions.firstOrNull { it.compatible && !it.installed }
+                    ?: state.modVersions.firstOrNull { !it.installed }
                 VoidPrimaryButton(
                     "Download",
-                    { vm.downloadMod(selected) },
+                    {
+                        if (recommended != null) vm.installModVersion(recommended)
+                        else vm.downloadMod(selected)
+                    },
                     Modifier.fillMaxWidth(),
                     enabled = !state.modDownloadActive && state.loaderOfSelectedVersion != "Vanilla",
                 )

@@ -11,6 +11,7 @@ class VoidModUiLogicTest {
         assertEquals(false, clean.contains("<"))
         assertEquals(false, clean.contains("https://"))
         assertEquals(true, clean.contains("Hi site"))
+        assertEquals(false, clean.contains("&nbsp"))
         val images = VoidModBrowser.extractImageUrls(raw)
         assertEquals(listOf("https://cdn/x.png", "https://cdn/y.png"), images)
     }

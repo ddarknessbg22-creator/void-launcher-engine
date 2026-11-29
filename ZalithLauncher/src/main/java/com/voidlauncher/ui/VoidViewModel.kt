@@ -82,6 +82,7 @@ data class UiState(
     val modSelected: com.voidlauncher.engine.VoidModResult? = null,
     val modDetail: com.voidlauncher.engine.VoidModDetail? = null,
     val modDetailLoading: Boolean = false,
+    val modVersionsFor: String? = null,
     val installedModFiles: Set<String> = emptySet(),
 ) {
     /** Loader inferred from an installed version id such as "1.12.2-forge". */
@@ -509,18 +510,22 @@ class VoidViewModel(
         }
     }
 
-    fun downloadMod(result: com.voidlauncher.engine.VoidModResult) {
-        // Derive the loader from the actual selected version id ("1.12.2-forge"), not from
-        // an in-session toggle, so an installed loader version is always accepted.
+    fun downloadMod(result: com.voidlauncher.engine.VoidModResult) = loadModVersions(result, force = true)
+
+    fun loadModVersions(
+        result: com.voidlauncher.engine.VoidModResult,
+        force: Boolean = false,
+    ) {
         if (_ui.value.loaderOfSelectedVersion == "Vanilla") {
             notify("Select a mod loader first to download mods")
             return
         }
+        if (!force && _ui.value.modVersionsFor == result.id && _ui.value.modVersions.isNotEmpty()) return
         _ui.update {
             it.copy(
                 modSelected = result,
                 modVersionLoading = true,
-                modVersions = emptyList(),
+                modVersionsFor = result.id,
             )
         }
         viewModelScope.launch {
@@ -552,7 +557,6 @@ class VoidViewModel(
         if (_ui.value.modVersionLoading || _ui.value.modDownloadActive) return
         _ui.update {
             it.copy(
-                modVersionLoading = true,
                 modDownloadActive = true,
                 modDownloadProgress = 0f,
                 modDownloadBytes = 0L,
@@ -608,15 +612,34 @@ class VoidViewModel(
     }
 
     fun openMod(result: com.voidlauncher.engine.VoidModResult) {
-        _ui.update { it.copy(modSelected = result, modDetail = null, modDetailLoading = true) }
+        _ui.update {
+            it.copy(
+                modSelected = result,
+                modDetail = null,
+                modDetailLoading = true,
+                modVersions = emptyList(),
+                modVersionsFor = null,
+            )
+        }
         viewModelScope.launch {
             val detail = com.voidlauncher.engine.VoidModInstaller.detail(result)
             _ui.update { it.copy(modDetail = detail, modDetailLoading = false) }
         }
+        // Load versions immediately so the detail dialog opens with files ready, instead of
+        // requiring a second click on the Download button.
+        loadModVersions(result)
     }
 
     fun closeMod() {
-        _ui.update { it.copy(modSelected = null, modDetail = null, modDetailLoading = false, modVersions = emptyList()) }
+        _ui.update {
+            it.copy(
+                modSelected = null,
+                modDetail = null,
+                modDetailLoading = false,
+                modVersions = emptyList(),
+                modVersionsFor = null,
+            )
+        }
     }
 
     private fun resolveDisplayName(uri: Uri, fallback: String): String {
