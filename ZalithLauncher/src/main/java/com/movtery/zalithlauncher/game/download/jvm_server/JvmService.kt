@@ -129,6 +129,9 @@ class JvmService : Service() {
         }
         //Jvm服务渠道
         val data = NotificationChannelData.JVM_SERVICE_CHANNEL
+        // Create the channel here too: this service runs in its own process and must never
+        // depend on another component having created it first.
+        runCatching { com.movtery.zalithlauncher.notification.NotificationManager.createNotificationChannel(this, data) }
 
         val notification: Notification = NotificationCompat.Builder(this, data.channelId)
             .setContentTitle(getString(R.string.notification_data_jvm_service_running))

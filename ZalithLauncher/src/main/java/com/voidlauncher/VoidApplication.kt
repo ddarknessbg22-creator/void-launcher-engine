@@ -25,6 +25,15 @@ class VoidApplication : com.movtery.zalithlauncher.ZLApplication() {
 
     override fun onCreate() {
         super.onCreate()
+        // VOID replaces Zalith's MainActivity, which was the only place that created the
+        // notification channels. Without them every startForeground() call throws
+        // "Bad notification for startForeground" and takes the game process down.
+        runCatching { com.movtery.zalithlauncher.notification.NotificationManager.initManager(this) }
+            .onFailure {
+                com.movtery.zalithlauncher.utils.logging.Logger.error(
+                    "VoidApplication", "Failed to create notification channels", it,
+                )
+            }
         // Mirror-first game downloads: avoids the common "Unable to resolve host
         // libraries.minecraft.net" failure and is measurably faster on most networks.
         if (LauncherSettings.gameDownloadSource.getValue() == MirrorSourceType.AUTO) {

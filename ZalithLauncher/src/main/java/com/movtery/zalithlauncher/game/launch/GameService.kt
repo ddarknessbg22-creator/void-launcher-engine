@@ -55,6 +55,9 @@ class GameService : Service() {
             return
         }
         val data = NotificationChannelData.GAME_SERVICE_CHANNEL
+        // Create the channel here too: this service runs in its own process and must never
+        // depend on another component having created it first.
+        runCatching { com.movtery.zalithlauncher.notification.NotificationManager.createNotificationChannel(this, data) }
 
         val notification: Notification = NotificationCompat.Builder(this, data.channelId)
             .setContentTitle(getString(R.string.notification_jvm_running_name))
