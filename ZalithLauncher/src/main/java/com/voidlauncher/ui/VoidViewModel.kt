@@ -367,7 +367,15 @@ class VoidViewModel(
         }
         settingsRepo.updateAdvanced { it.copy(glImplementation = uniqueId) }
         _ui.update { it.copy(preferredEngine = uniqueId) }
-        notify("Renderer changed to ${com.voidlauncher.engine.VoidRenderers.options().firstOrNull { it.uniqueId == uniqueId }?.name ?: uniqueId}")
+        val name = com.voidlauncher.engine.VoidRenderers.options(appContext)
+            .firstOrNull { it.uniqueId == uniqueId }?.name ?: uniqueId
+        val mc = com.voidlauncher.engine.VoidModBrowser
+            .baseMinecraftVersion(_ui.value.selectedVersionId)
+        val compatible = com.voidlauncher.engine.VoidRendererSelector.isCompatible(appContext, uniqueId, mc)
+        notify(
+            if (compatible) "Renderer changed to $name"
+            else "$name selected, but it does not support ${mc ?: "this version"} — VOID will use a compatible renderer when launching"
+        )
     }
 
     fun createProfile(name: String) {
@@ -814,6 +822,20 @@ class VoidViewModel(
                 DownloadService.startJava(appContext, JavaRepository.componentFor(details, major), major)
                 return
             }
+        }
+
+        // Self-heal installs left incomplete by a DNS/library failure. A version can otherwise be
+        // marked installed while a required jar (e.g. Forge's launchwrapper) is missing, which
+        // crashes the game immediately with ClassNotFoundException.
+        try {
+            val repaired = withContext(Dispatchers.IO) { versions.repairMissingFiles(versionId) }
+            if (repaired > 0) notify("Repaired $repaired missing game file(s)")
+        } catch (th: kotlinx.coroutines.CancellationException) {
+            throw th
+        } catch (th: Throwable) {
+            android.util.Log.e("VoidViewModel", "Could not repair missing files for $versionId", th)
+            notify("Game files are missing and could not be downloaded: ${th.message ?: th::class.simpleName}")
+            return
         }
 
         val activity = launchActivity?.get()

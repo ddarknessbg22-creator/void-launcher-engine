@@ -62,6 +62,12 @@ object VoidEngineBridge {
             skipGameIntegrityCheck = SettingState.ENABLE
             jvmArgs = optimizedJvmArgs(settings.jvmArgs)
             ramAllocation = settings.memoryMb
+            // GameLaunchFlow re-selects the renderer from this per-version value, and falls back to
+            // the first registry entry when it does not resolve. Writing the renderer we validated
+            // for this exact Minecraft version stops a stale override from silently picking an
+            // incompatible one (the old 1 FPS / crash path).
+            renderer = selection.id
+            runCatching { save() }
         }
 
         val zalithAccount = account.toZalithAccount()

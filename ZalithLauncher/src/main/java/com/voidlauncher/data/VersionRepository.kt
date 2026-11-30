@@ -131,6 +131,66 @@ class VersionRepository(context: Context) {
      * Each artifact is SHA-1 verified before it is committed; a single failure aborts
      * the whole install and nothing is recorded as installed.
      */
+    private fun mirrorUrls(url: String): List<String> =
+        runCatching {
+            url.mapBMCLMirrorUrls(mainland = true, priority = MirrorPriority.MIRROR_FIRST)
+        }.getOrDefault(listOf(url)).distinct().filter { it.isNotBlank() }
+
+    /**
+     * Downloads [url] trying the mirror list first, then the original. A single DNS failure must
+     * never leave a required jar missing, because that produces a version that looks installed but
+     * crashes on launch (e.g. ClassNotFoundException for Forge's launchwrapper).
+     */
+    private fun downloadWithMirror(
+        url: String,
+        destination: File,
+        sha1: String?,
+        onProgress: (Long, Long) -> Unit,
+        isCancelled: () -> Boolean,
+    ) {
+        var lastError: Throwable? = null
+        for (candidate in mirrorUrls(url)) {
+            try {
+                Net.downloadToFile(candidate, destination, sha1, onProgress, isCancelled)
+                return
+            } catch (t: CancellationException) {
+                throw t
+            } catch (t: Throwable) {
+                lastError = t
+            }
+        }
+        throw lastError ?: IllegalStateException("Unable to download $url")
+    }
+
+    /**
+     * Re-downloads any client jar or library that is missing from an already-installed version.
+     * Returns the number of files repaired. Throws if something still cannot be fetched, so a
+     * broken install is reported instead of launching into a guaranteed crash.
+     */
+    suspend fun repairMissingFiles(versionId: String): Int = withContext(Dispatchers.IO) {
+        val details = detailsForInstalled(versionId)
+        val versionDir = File(VoidPaths.versions(root), versionId)
+        var repaired = 0
+
+        val clientFile = File(versionDir, "$versionId.jar")
+        val client = details.downloads?.client
+        if (client != null && (!clientFile.isFile || clientFile.length() == 0L)) {
+            downloadWithMirror(client.url, clientFile, client.sha1, { _, _ -> }, { false })
+            repaired++
+        }
+
+        for (lib in details.libraries.filter { it.allowedOnAndroid() }) {
+            val artifact = lib.downloads?.artifact ?: continue
+            val relative = artifact.path
+                ?: artifact.url.substringAfter(".net/").substringBefore("?")
+            val file = File(VoidPaths.libraries(root), relative)
+            if (file.isFile && file.length() > 0L) continue
+            downloadWithMirror(artifact.url, file, artifact.sha1, { _, _ -> }, { false })
+            repaired++
+        }
+        repaired
+    }
+
     fun install(id: String): Job {
         installJob?.cancel()
         _download.value = DownloadState(active = true, versionId = id, stage = "Resolving version metadata")
@@ -228,7 +288,7 @@ class VersionRepository(context: Context) {
                 // 1. Client jar
                 publish("Downloading game client", clientFile.name)
                 var last = 0L
-                Net.downloadToFile(client.url, clientFile, client.sha1,
+                downloadWithMirror(client.url, clientFile, client.sha1,
                     onProgress = { done, _ -> track(done - last).also { last = done }; publish("Downloading game client", clientFile.name) },
                     isCancelled = cancelled)
                 filesDone.incrementAndGet()
@@ -240,7 +300,7 @@ class VersionRepository(context: Context) {
                     val file = File(VoidPaths.libraries(root), relative)
                     publish("Downloading libraries", file.name)
                     last = 0L
-                    Net.downloadToFile(artifact.url, file, artifact.sha1,
+                    downloadWithMirror(artifact.url, file, artifact.sha1,
                         onProgress = { done, _ -> track(done - last).also { last = done }; publish("Downloading libraries", file.name) },
                         isCancelled = cancelled)
                     filesDone.incrementAndGet()

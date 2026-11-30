@@ -167,6 +167,15 @@ object VoidRendererSelector {
         return RendererSelection(chosen, name, reason, loadableIds)
     }
 
+    /**
+     * True when [uniqueId] can load AND declares support for [minecraftVersion]. Used to warn the
+     * user about a choice that would run badly, instead of letting them discover it in-game.
+     */
+    fun isCompatible(context: Context?, uniqueId: String, minecraftVersion: String?): Boolean {
+        val candidate = loadable(context).firstOrNull { it.id == uniqueId } ?: return false
+        return candidate.available && supports(candidate, minecraftVersion)
+    }
+
     /** The user's saved preference, or null when they have not chosen one. */
     fun preferred(): String? = runCatching { RendererSettings.renderer.getValue() }
         .getOrNull()?.takeIf { it.isNotBlank() }
