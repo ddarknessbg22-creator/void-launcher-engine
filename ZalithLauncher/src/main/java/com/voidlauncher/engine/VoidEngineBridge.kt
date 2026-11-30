@@ -103,12 +103,17 @@ object VoidEngineBridge {
         }
     }
 
-    /** Engine-side GC tuning. No launcher setting/config is exposed for this. */
-    private fun optimizedJvmArgs(user: String): String =
+    /**
+     * Engine-side GC tuning. No launcher setting/config is exposed for this.
+     *
+     * Only non-experimental flags may appear here. `-XX:G1NewSizePercent` was removed because it
+     * is experimental: without `-XX:+UnlockExperimentalVMOptions` first, the JVM refuses to start
+     * and the game dies immediately with exit code 1.
+     */
+    fun optimizedJvmArgs(user: String): String =
         (listOf(user) + listOf(
             "-XX:+UseG1GC",
             "-XX:MaxGCPauseMillis=40",
-            "-XX:G1NewSizePercent=30",
             "-XX:+ParallelRefProcEnabled",
         )).flatMap { it.trim().split(Regex("\\s+")) }
             .filter { it.isNotBlank() }

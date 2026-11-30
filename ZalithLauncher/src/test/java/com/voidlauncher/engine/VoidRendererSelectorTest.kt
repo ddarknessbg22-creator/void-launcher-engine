@@ -67,9 +67,30 @@ class VoidRendererSelectorTest {
     }
 
     @Test
-    fun jvmArgsDeduplicateAndAppendPreset() {
-        val merged = VoidEngineBridge.mergeJvmArgs("-Xmx2G -XX:+UseG1GC", "-XX:+UseG1GC -XX:MaxGCPauseMillis=40")
-        assertEquals("-Xmx2G -XX:+UseG1GC -XX:MaxGCPauseMillis=40", merged)
+    fun jvmArgsDeduplicateAndAppendTuning() {
+        val merged = VoidEngineBridge.optimizedJvmArgs("-Xmx2G -XX:+UseG1GC")
+        assertEquals("-Xmx2G -XX:+UseG1GC -XX:MaxGCPauseMillis=40 -XX:+ParallelRefProcEnabled", merged)
     }
 
+    /**
+     * Regression: `-XX:G1NewSizePercent` is an experimental flag. Shipping it without
+     * `-XX:+UnlockExperimentalVMOptions` first made the JVM refuse to start, so the game died
+     * with exit code 1 on every launch.
+     */
+    @Test
+    fun jvmTuningNeverContainsExperimentalFlags() {
+        val experimental = listOf(
+            "G1NewSizePercent",
+            "G1MaxNewSizePercent",
+            "G1HeapRegionSize",
+            "G1PerGenAgeSamplingFrequency",
+            "InitiatingHeapOccupancyPercent",
+        )
+        val args = VoidEngineBridge.optimizedJvmArgs("")
+        for (flag in experimental) {
+            assertEquals(false, args.contains(flag))
+        }
+        // Anything experimental must be preceded by the unlock switch; assert we ship none.
+        assertEquals(false, args.contains("UnlockExperimentalVMOptions"))
+    }
 }
