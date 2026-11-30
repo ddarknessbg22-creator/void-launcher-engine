@@ -68,7 +68,9 @@ open class ZLApplication : Application(), SingletonImageLoader.Factory {
         Thread.setDefaultUncaughtExceptionHandler { _, th ->
             // A normal game quit or an OEM foreground-notification rejection is not a launcher
             // crash. Never show the recovery screen for those.
-            if (com.voidlauncher.engine.VoidExitGate.consumeAndClear()) return@setDefaultUncaughtExceptionHandler
+            if (com.voidlauncher.engine.VoidExitGate.isExpected()) {
+                return@setDefaultUncaughtExceptionHandler
+            }
             if (th.javaClass.name.contains("RemoteServiceException", true) ||
                 th.message?.contains("Bad notification for startForeground", true) == true
             ) {

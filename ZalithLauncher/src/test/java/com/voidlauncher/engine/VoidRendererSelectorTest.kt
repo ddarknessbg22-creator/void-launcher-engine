@@ -59,6 +59,23 @@ class VoidRendererSelectorTest {
     }
 
     @Test
+    fun legacyIgnoresSavedKryptonPreference() {
+        // Regression: 1.12.2 was running at 1-2 FPS because a stale saved Krypton preference was
+        // honored even though classic GL4ES is the correct legacy renderer.
+        val registryWithRealNames = listOf(
+            RendererCandidate("e7b90ed6-e518-4d4e-93dc-5c7133cd5b31", "Krypton Wrapper", true, maxVersion = "26.3-snapshot-3"),
+            RendererCandidate("8b52d82d-8f6d-4d3a-a767-dc93f8b72fc7", "GL4ES", true, maxVersion = "1.21.4"),
+            RendererCandidate("acaf8100-bbaf-4d68-b30d-38bf42fcd640", "MobileGlues", true),
+        )
+        val chosen = VoidRendererSelector.choose(
+            registryWithRealNames,
+            "1.12.2",
+            preferredId = "e7b90ed6-e518-4d4e-93dc-5c7133cd5b31",
+        )
+        assertEquals("8b52d82d-8f6d-4d3a-a767-dc93f8b72fc7", chosen)
+    }
+
+    @Test
     fun loaderProgressMapsIndeterminateValuesToZero() {
         assertEquals(0f, VoidLoaderInstaller.progressFraction(-1f), 0f)
         assertEquals(0f, VoidLoaderInstaller.progressFraction(Float.NaN), 0f)

@@ -59,8 +59,29 @@ object VoidRendererSelector {
         val usable = candidates.filter { it.available }
         if (usable.isEmpty()) return null
 
-        // An explicit user choice wins as long as it can load and supports this version.
-        usable.firstOrNull { it.id == preferredId && supports(it, minecraftVersion) }?.let { return it.id }
+        val legacy = minecraftVersion != null && !isModern(minecraftVersion)
+
+        // On legacy versions an explicit preference must NOT win: Krypton (libng_gl4es.so) is a
+        // modern OpenGL 3.1 wrapper and renders 1.12.2 at 1-2 FPS. Classic GL4ES
+        // (libgl4es_114.so) is the correct fast path for 1.16.5 and older.
+        if (!legacy) {
+            usable.firstOrNull { it.id == preferredId && supports(it, minecraftVersion) }?.let { return it.id }
+        }
+
+        // Legacy: require an actual GL4ES renderer, never "Krypton Wrapper" which merely has
+        // "gl4es" in its native library name but is a different, much slower code path.
+        if (legacy) {
+            usable.firstOrNull { candidate ->
+                candidate.name.contains("gl4es", ignoreCase = true) &&
+                    !candidate.name.contains("krypton", ignoreCase = true) &&
+                    supports(candidate, minecraftVersion)
+            }?.let { return it.id }
+            // If classic GL4ES is genuinely unavailable, MobileGlues with SFPEW is next best.
+            usable.firstOrNull { candidate ->
+                candidate.name.contains("mobileglues", ignoreCase = true) &&
+                    supports(candidate, minecraftVersion)
+            }?.let { return it.id }
+        }
 
         val order = if (isModern(minecraftVersion)) MODERN else LEGACY
         for (key in order) {

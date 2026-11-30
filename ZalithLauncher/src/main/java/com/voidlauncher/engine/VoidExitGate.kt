@@ -10,6 +10,11 @@ object VoidExitGate {
 
     fun mark() { expected = true }
 
+    /** True without clearing — the guard must survive the whole game session. */
+    fun isExpected(): Boolean = expected
+
+    fun clear() { expected = false }
+
     /** True once, then cleared. */
     fun consumeAndClear(): Boolean {
         val was = expected

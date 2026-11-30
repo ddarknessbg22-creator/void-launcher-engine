@@ -126,6 +126,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // The game has handed control back (or never started). From here on, real launcher
+        // crashes should be visible again.
+        com.voidlauncher.engine.VoidExitGate.clear()
+    }
+
     override fun onDestroy() {
         runCatching { vm.detachActivity(this) }
         super.onDestroy()
