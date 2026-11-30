@@ -78,6 +78,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // VOID replaces Zalith's MainActivity, which was the only caller of this. Without it the
+        // bundled default control layout is never unpacked, so the game runs with an empty layout
+        // and no on-screen buttons appear.
+        runCatching {
+            com.movtery.zalithlauncher.game.control.ControlManager.checkDefaultAndRefresh(this)
+        }.onFailure {
+            com.movtery.zalithlauncher.utils.logging.Logger.error(
+                "MainActivity", "Failed to prepare control layouts", it,
+            )
+        }
         notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
         if (
             android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
