@@ -631,7 +631,7 @@ class VoidViewModel(
                 )
             }.onSuccess { (fileName, projectId) ->
                 settingsRepo.markModInstalled(versionId, projectId, fileName)
-                loadMods(versionId)
+                loadMods(versionId, force = true)
                 _ui.update { state ->
                     state.copy(
                         installedModFiles = settingsRepo.installedFileNames(versionId),
@@ -940,13 +940,15 @@ class VoidViewModel(
         modsRepo.toggle(versionId, fileName)
             .onSuccess { enabled -> notify(if (enabled) "Mod enabled" else "Mod disabled") }
             .onFailure { notify(it.message ?: "Could not toggle mod") }
-        loadMods(versionId)
+        // Re-read the directory: toggling renamed the file, so a cached list would still show the
+        // old "On" state and the next tap would use a filename that no longer exists.
+        loadMods(versionId, force = true)
     }
 
     fun deleteMod(fileName: String) {
         val versionId = _ui.value.modsVersionId ?: return
         if (modsRepo.delete(versionId, fileName)) notify("Mod deleted") else notify("Could not delete mod")
-        loadMods(versionId)
+        loadMods(versionId, force = true)
     }
 
     fun importMod(uri: Uri, displayName: String) {
@@ -960,7 +962,7 @@ class VoidViewModel(
             modsRepo.import(versionId, uri, realName)
                 .onSuccess { notify("Added ${it.name} (${it.loader})") }
                 .onFailure { notify(it.message ?: "Could not import mod") }
-            loadMods(versionId)
+            loadMods(versionId, force = true)
         }
     }
 

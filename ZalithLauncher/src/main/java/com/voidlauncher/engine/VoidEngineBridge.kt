@@ -7,6 +7,8 @@ import com.movtery.zalithlauncher.game.account.AccountType as ZalithAccountType
 import com.movtery.zalithlauncher.game.account.AccountsManager
 import com.movtery.zalithlauncher.game.launch.GameLaunchFlow
 import com.movtery.zalithlauncher.game.renderer.Renderers
+import com.movtery.zalithlauncher.setting.RendererSettings
+import com.movtery.zalithlauncher.setting.enums.ResolutionRule
 import com.movtery.zalithlauncher.game.version.installed.SettingState
 import com.movtery.zalithlauncher.game.version.installed.VersionsManager
 import com.movtery.zalithlauncher.ui.toAndroidString
@@ -68,6 +70,24 @@ object VoidEngineBridge {
             // incompatible one (the old 1 FPS / crash path).
             renderer = selection.id
             runCatching { save() }
+        }
+
+        // Fill rate, not chunk count, is the real mobile bottleneck: the engine was rendering the
+        // full 2400x1080 panel through GL4ES. Rendering at 70% and capping FPS removes the spikes
+        // without exposing another launcher setting.
+        runCatching {
+            RendererSettings.resolutionRule.save(ResolutionRule.PERCENTAGE)
+            RendererSettings.resolutionRatio.save(70)
+        }
+        runCatching {
+            val options = com.movtery.zalithlauncher.game.launch.MCOptions
+            options.setup(context, version)
+            options.set("maxFps", "60")
+            options.set("renderClouds", "false")
+            options.set("ao", "0")
+            options.set("mipmapLevels", "0")
+            options.set("prioritizeChunkUpdates", "0")
+            options.save()
         }
 
         val zalithAccount = account.toZalithAccount()
