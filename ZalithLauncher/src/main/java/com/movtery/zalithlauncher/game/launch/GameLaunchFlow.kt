@@ -114,7 +114,13 @@ class GameLaunchFlow(scope: CoroutineScope) {
             return
         }
 
-        val account = AccountsManager.currentAccountFlow.value ?: return
+        val account = AccountsManager.currentAccountFlow.value ?: run {
+            // Returning silently left the caller's continuation suspended forever, which pinned
+            // VOID's launch guard on and made the Play button dead until restart.
+            val text = com.movtery.zalithlauncher.ui.androidText("No active account")
+            onError(ErrorViewModel.ThrowableMessage(text, text))
+            return
+        }
         var errorReported = false
         val handleError: (ErrorViewModel.ThrowableMessage) -> Unit = { message ->
             if (!errorReported) {

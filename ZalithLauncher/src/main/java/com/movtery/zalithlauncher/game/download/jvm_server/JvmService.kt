@@ -121,12 +121,10 @@ class JvmService : Service() {
         postSummary: String? = null,
         postProgress: NoticeProgress? = null
     ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            Logger.info(TAG, "Notification permission denied; skipping foreground notification")
-            return
-        }
+        // A service started with startForegroundService() MUST call startForeground() within the
+        // system deadline even when notifications are not permitted — the notification is simply
+        // not shown. Returning early here caused ForegroundServiceDidNotStartInTimeException and
+        // killed the :jvm process mid-install.
         //Jvm服务渠道
         val data = NotificationChannelData.JVM_SERVICE_CHANNEL
         // Create the channel here too: this service runs in its own process and must never

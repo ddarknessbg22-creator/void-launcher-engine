@@ -53,12 +53,10 @@ class TaskKeepAliveService : Service() {
     }
 
     private fun startForegroundNotification() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            Logger.info(TAG, "Notification permission denied; skipping foreground notification")
-            return
-        }
+        // Must always promote: this service is started with startForegroundService(), and skipping
+        // startForeground() makes the system kill the process with
+        // ForegroundServiceDidNotStartInTimeException. The notification is just not displayed when
+        // the permission is denied.
         val data = NotificationChannelData.TASK_SERVICE_CHANNEL
 
         val notification: Notification = NotificationCompat.Builder(this, data.channelId)

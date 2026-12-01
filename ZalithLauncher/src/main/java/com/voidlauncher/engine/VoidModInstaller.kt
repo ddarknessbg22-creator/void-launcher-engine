@@ -185,7 +185,14 @@ object VoidModInstaller {
         val version = VersionsManager.loadVersion(gameHome, installedVersionId)
             ?: throw IllegalStateException("$installedVersionId is not installed")
 
-        val fileName = option.fileName.ifBlank { option.id }
+        // The filename comes from a remote platform, so never trust it as a path component.
+        val rawName = option.fileName.ifBlank { option.id }
+        val fileName = rawName
+            .substringAfterLast('/')
+            .substringAfterLast('\\')
+            .replace(Regex("[\\p{Cntrl}]"), "")
+            .trim()
+            .let { if (it.isEmpty() || it == "." || it == "..") "mod-${option.id}.jar" else it }
         val cache = File(context.cacheDir, "void-addons/${option.sha1 ?: option.id}")
         cache.parentFile?.mkdirs()
 

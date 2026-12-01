@@ -202,9 +202,15 @@ class VoidViewModel(
         viewModelScope.launch {
             javaRepo.download.collect { d ->
                 _ui.update { it.copy(javaDownload = d) }
-                if ((d.success || d.error != null) && pendingHandoffVersion != null) {
+                // Only continue the pending handoff when the runtime actually arrived. Resuming on
+                // failure re-entered proceedToEngine, which requested the same download again and
+                // hammered the network with an endless retry loop.
+                if (d.success && pendingHandoffVersion != null) {
                     pendingHandoffVersion = null
                     proceedToEngine()
+                } else if (d.error != null && pendingHandoffVersion != null) {
+                    pendingHandoffVersion = null
+                    notify("Java runtime download failed: ${d.error}")
                 }
             }
         }
@@ -712,11 +718,16 @@ class VoidViewModel(
 
 
     fun scanJava() {
-        val found = (javaRepo.scan() + com.voidlauncher.engine.VoidRuntimes.installed())
-            .distinctBy { it.path }
-            .sortedByDescending { it.majorVersion }
-        _ui.update { it.copy(javaRuntimes = found) }
-        notify(if (found.isEmpty()) "No Java runtime unpacked yet - it unpacks on first launch" else "Found ${found.size} runtime(s)")
+        // Walks every runtime directory and opens each candidate's release file.
+        viewModelScope.launch {
+            val found = withContext(Dispatchers.IO) {
+                (javaRepo.scan() + com.voidlauncher.engine.VoidRuntimes.installed())
+                    .distinctBy { it.path }
+                    .sortedByDescending { it.majorVersion }
+            }
+            _ui.update { it.copy(javaRuntimes = found) }
+            notify(if (found.isEmpty()) "No Java runtime unpacked yet - it unpacks on first launch" else "Found ${found.size} runtime(s)")
+        }
     }
 
     fun addJavaPath(path: String) {
@@ -790,7 +801,9 @@ class VoidViewModel(
                 if (state.selectedAccountId != account.id) accounts.select(account.id)
                 if (state.selectedVersionId != versionId) selectVersion(versionId)
 
-                if (!versions.verifyInstalled(versionId)) {
+                // Hashing a 10-70 MB jar off emulated storage must never run on the main thread.
+                val installed = withContext(Dispatchers.IO) { versions.verifyInstalled(versionId) }
+                if (!installed) {
                     if (state.advanced.autoInstallGame) {
                         pendingAutoLaunch = true
                         DownloadService.startVersion(appContext, versionId)
@@ -812,10 +825,15 @@ class VoidViewModel(
         val versionId = state.selectedVersionId ?: return
         val account = accounts.byId(state.selectedAccountId) ?: accounts.accounts.firstOrNull() ?: return
 
-        val details = runCatching { versions.detailsForInstalled(versionId) }.getOrNull()
+        // Reading version metadata and selecting a runtime touch the filesystem and the network.
+        val details = withContext(Dispatchers.IO) {
+            runCatching { versions.detailsForInstalled(versionId) }.getOrNull()
+        }
         if (details != null) {
             val major = JavaRepository.requiredMajor(details)
-            val runtime = javaRepo.selectFor(details, state.javaRuntimes, state.advanced.javaPath)
+            val runtime = withContext(Dispatchers.IO) {
+                javaRepo.selectFor(details, state.javaRuntimes, state.advanced.javaPath)
+            }
             if (runtime == null && major <= 17) {
                 pendingHandoffVersion = versionId
                 notify("Java $major missing - downloading ARM64 runtime")
@@ -845,12 +863,16 @@ class VoidViewModel(
         }
         accounts.touch(account.id)
         runCatching {
-            com.voidlauncher.engine.VoidEngineBridge.launchInstalledVersion(
-                context = activity,
-                versionId = versionId,
-                account = account,
-                settings = state.settings,
-            )
+            // Bounded wait: if the engine never resumes its continuation the guard must still be
+            // released, otherwise the Play button stays dead until the app restarts.
+            kotlinx.coroutines.withTimeout(120_000) {
+                com.voidlauncher.engine.VoidEngineBridge.launchInstalledVersion(
+                    context = activity,
+                    versionId = versionId,
+                    account = account,
+                    settings = state.settings,
+                )
+            }
         }.onSuccess {
             settingsRepo.lastLaunchMessage = "Launched $versionId in-process as ${account.username}"
             _ui.update { it.copy(lastLaunchMessage = settingsRepo.lastLaunchMessage) }
@@ -932,7 +954,13 @@ class VoidViewModel(
 
     fun loadMods(versionId: String, force: Boolean = false) {
         if (!force && _ui.value.modsLoadedFor == versionId && _ui.value.modsVersionId == versionId) return
-        _ui.update { it.copy(mods = modsRepo.list(versionId), modsVersionId = versionId, modsLoadedFor = versionId) }
+        // Listing opens each jar to detect its loader, so keep it off the main thread.
+        viewModelScope.launch {
+            val entries = withContext(Dispatchers.IO) { modsRepo.list(versionId) }
+            _ui.update {
+                it.copy(mods = entries, modsVersionId = versionId, modsLoadedFor = versionId)
+            }
+        }
     }
 
     fun toggleMod(fileName: String) {

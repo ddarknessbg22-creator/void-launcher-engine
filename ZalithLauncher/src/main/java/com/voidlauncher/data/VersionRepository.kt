@@ -370,7 +370,6 @@ class VersionRepository(context: Context) {
                     javaMajor = details.javaVersion?.majorVersion,
                 )
                 persistInstalled(_installed.value.filterNot { it.id == id } + record)
-                heartbeat.cancel()
                 _download.value = DownloadState(
                     active = false, versionId = id, stage = "Installed", skipped = skipped.get(), filesDone = filesDone.get(),
                     filesTotal = totalFiles, bytesDone = bytesDone.get(), bytesTotal = totalBytes,
@@ -385,6 +384,11 @@ class VersionRepository(context: Context) {
                     bytesDone = bytesDone.get(), bytesTotal = totalBytes,
                     error = e.message ?: e.javaClass.simpleName,
                 )
+            } finally {
+                // The heartbeat is a child of this coroutine. Cancelling it only on the success
+                // path left the parent job running forever after a failure, so callers that
+                // join() the install job (DownloadsService) never returned.
+                heartbeat.cancel()
             }
         }
         installJob = job

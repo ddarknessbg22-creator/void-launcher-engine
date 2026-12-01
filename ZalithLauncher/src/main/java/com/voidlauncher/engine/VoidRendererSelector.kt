@@ -213,8 +213,10 @@ object VoidRendererSelector {
             Logger.error(TAG, "Refusing to select unknown renderer ${selection.id}")
             return false
         }
+        // Do NOT persist here. preferred() reads the same key, so saving an auto-picked renderer
+        // turned this version's automatic choice into "the user's choice" and leaked it onto every
+        // other version. Only an explicit pick in Settings saves (see VoidViewModel.setRenderer).
         Renderers.setCurrentRenderer(selection.id, retryToFirstOnFailure = false)
-        save(selection.id)
         true
     }.getOrDefault(false)
 }

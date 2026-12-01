@@ -43,10 +43,10 @@ class DownloadService : Service() {
         const val EXTRA_COMPONENT = "void.extra.component"
 
         private fun start(context: Context, intent: Intent) {
-            val canNotify = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-                    android.content.pm.PackageManager.PERMISSION_GRANTED
-            if (canNotify) context.startForegroundService(intent) else context.startService(intent)
+            // Background service starts are restricted on Android 12+; a thrown exception here used
+            // to crash the click and silently skip the download.
+            val ok = runCatching { context.startForegroundService(intent) }.isSuccess
+            if (!ok) runCatching { context.startService(intent) }
         }
 
         fun startVersion(context: Context, id: String) {
@@ -82,42 +82,34 @@ class DownloadService : Service() {
                 NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW),
             )
         }
-        var started = false
-        val canNotify = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (canNotify) {
+        // Always promote to foreground. The service is started with startForegroundService(), and
+        // skipping startForeground() makes the system kill the process. When notifications are not
+        // permitted the notification simply is not displayed.
+        var started = runCatching {
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                notification("Starting download", 0f, 0L, 0L),
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                } else {
+                    0
+                },
+            )
+        }.isSuccess
+        if (!started) {
+            // Some OEM ROMs reject the typed FGS call or the vector small icon. Retry with the
+            // plain call and a system icon before giving up.
             started = runCatching {
                 ServiceCompat.startForeground(
                     this,
                     NOTIFICATION_ID,
-                    notification("Starting download", 0f, 0L, 0L),
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                    } else {
-                        0
-                    },
+                    notification("Starting download", 0f, 0L, 0L, systemIcon = true),
+                    0,
                 )
             }.isSuccess
-            if (!started) {
-                // Some OEM ROMs reject the typed FGS call or the vector small icon. Retry with
-                // the plain call and a system icon before giving up.
-                started = runCatching {
-                    ServiceCompat.startForeground(
-                        this,
-                        NOTIFICATION_ID,
-                        notification("Starting download", 0f, 0L, 0L, systemIcon = true),
-                        0,
-                    )
-                }.isSuccess
-            }
         }
-        if (canNotify && !started) {
-            // Never let a notification failure crash VOID; stop cleanly instead.
-            stopSelf()
-        }
-        // When notification permission is denied the download still runs in-process without a
-        // notification. No startForeground call means no RemoteServiceException on Android 16.
+        if (!started) stopSelf()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -225,7 +217,10 @@ class DownloadService : Service() {
 
     private fun finish(message: String) {
         update(message, 1f, 0L, 0L)
-        stopForeground(STOP_FOREGROUND_DETACH)
+        // REMOVE, not DETACH: detaching left a permanent, non-dismissable "ongoing" notification
+        // whose Cancel action restarted the service for a download that no longer existed.
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        notifications.cancel(NOTIFICATION_ID)
         stopSelf()
     }
 

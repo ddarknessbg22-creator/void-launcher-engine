@@ -702,8 +702,12 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
 
     private fun onLauncherExit(exitCode: Int, isSignal: Boolean) {
         stopAllService()
-        // VOID: always surface the exit through the VOID recovery screen, even for code 0,
-        // so the game never appears to silently vanish.
+        // A normal in-game "Quit" must not open the crash screen. The gate is armed when VOID
+        // starts the game and cleared when the launcher regains focus.
+        if (exitCode == 0 && !isSignal && com.voidlauncher.engine.VoidExitGate.isExpected()) {
+            finish()
+            return
+        }
         val session = vmViewModel.currentLayout?.session
         val logPath = session?.launcher?.getLogFile()?.absolutePath
             ?: com.movtery.zalithlauncher.path.PathManager.FILE_CRASH_REPORT.absolutePath

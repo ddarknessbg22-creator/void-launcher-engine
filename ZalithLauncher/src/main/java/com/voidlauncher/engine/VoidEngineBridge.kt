@@ -111,6 +111,7 @@ object VoidEngineBridge {
                 context = activity,
                 version = version,
                 skipAccountRefresh = true,
+                isRunning = { fail(IllegalStateException("A launch is already in progress")) },
                 exitActivity = {
                     // Do NOT finish the launcher here. GameLaunchFlow calls this right after it
                     // starts VMActivity, before the game has rendered anything. Finishing the only
